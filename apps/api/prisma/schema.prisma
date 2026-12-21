@@ -116,6 +116,11 @@ model Organization {
   substitutes        ApprovalSubstitute[]
   outboxEvents       OutboxEvent[]
   idempotencyRecords IdempotencyRecord[]
+  slaPolicies        SlaPolicy[]
+  holidays           Holiday[]
+  qualityRubrics     QualityRubric[]
+  assessments        EvidenceAssessment[]
+  reportSnapshots    ReportSnapshot[]
 }
 
 model User {
@@ -353,6 +358,8 @@ model Evidence {
   currentSubmission EvidenceSubmission? @relation("CurrentEvidenceSubmission", fields: [currentSubmissionId], references: [id])
   findings     Finding[]
   remediations RemediationEvidence[]
+  assessments  EvidenceAssessment[]
+  requestResponses RequestResponseDocument[]
 
   @@index([organizationId, status, deletedAt])
   @@index([currentSubmissionId])
@@ -512,6 +519,10 @@ model AuditRequest {
   ownerId        String        @db.Uuid
   dueDate        DateTime
   status         RequestStatus @default(OPEN)
+  originalDueDate DateTime?
+  restricted     Boolean       @default(true)
+  currentResponseId String?    @db.Uuid
+  pausedUntil    DateTime?
   createdAt      DateTime      @default(now())
   updatedAt      DateTime      @updatedAt
 
@@ -519,6 +530,9 @@ model AuditRequest {
   control  Control               @relation(fields: [controlId], references: [id])
   owner    User                  @relation("RequestOwner", fields: [ownerId], references: [id])
   comments AuditRequestComment[]
+  responses AuditRequestResponse[]
+  extensions AuditRequestExtension[]
+  timeline AuditRequestEvent[]
 
   @@index([organizationId, status])
 }
@@ -528,6 +542,7 @@ model AuditRequestComment {
   requestId String   @db.Uuid
   authorId  String   @db.Uuid
   body      String
+  visibility String  @default("PUBLIC")
   createdAt DateTime @default(now())
 
   request AuditRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
@@ -786,6 +801,155 @@ model OutboxDelivery {
 
   @@unique([organizationId, consumer, eventId])
   @@index([outboxEventId])
+}
+
+model AuditRequestResponse {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  requestId      String   @db.Uuid
+  revision       Int
+  authorId       String   @db.Uuid
+  notes          String
+  status         String
+  submittedAt    DateTime?
+  decidedAt      DateTime?
+  decidedById    String?  @db.Uuid
+  decisionNote   String?
+  createdAt      DateTime @default(now())
+
+  request   AuditRequest               @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  documents RequestResponseDocument[]
+
+  @@unique([requestId, revision])
+}
+
+model RequestResponseDocument {
+  responseId String @db.Uuid
+  evidenceId String @db.Uuid
+
+  response AuditRequestResponse @relation(fields: [responseId], references: [id], onDelete: Cascade)
+  evidence Evidence             @relation(fields: [evidenceId], references: [id])
+
+  @@id([responseId, evidenceId])
+}
+
+model AuditRequestExtension {
+  id          String   @id @default(uuid()) @db.Uuid
+  requestId   String   @db.Uuid
+  requestedBy String   @db.Uuid
+  reason      String
+  proposedDue DateTime
+  status      String
+  decidedById String?  @db.Uuid
+  decidedAt   DateTime?
+  createdAt   DateTime @default(now())
+
+  request AuditRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+}
+
+model AuditRequestEvent {
+  id        String   @id @default(uuid()) @db.Uuid
+  requestId String   @db.Uuid
+  actorId   String?  @db.Uuid
+  type      String
+  detail    String
+  createdAt DateTime @default(now())
+
+  request AuditRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+}
+
+model SlaPolicy {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  name           String
+  revision       Int
+  appliesTo      String
+  severity       String?
+  hours          Int
+  reminderHours  Int      @default(24)
+  timezone       String   @default("Asia/Tehran")
+  weekendDays    String   @default("4,5")
+  active         Boolean  @default(true)
+  createdAt      DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  reminders    SlaReminder[]
+
+  @@unique([organizationId, name, revision])
+}
+
+model Holiday {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  day            DateTime
+  name           String
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+
+  @@unique([organizationId, day])
+}
+
+model SlaReminder {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  policyId       String   @db.Uuid
+  obligationType String
+  obligationId   String   @db.Uuid
+  threshold      String
+  recipientId    String   @db.Uuid
+  sentAt         DateTime @default(now())
+
+  policy SlaPolicy @relation(fields: [policyId], references: [id])
+
+  @@unique([organizationId, obligationType, obligationId, policyId, threshold, recipientId])
+}
+
+model QualityRubric {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  name           String
+  revision       Int
+  weights        Json
+  active         Boolean  @default(true)
+  createdAt      DateTime @default(now())
+
+  organization Organization         @relation(fields: [organizationId], references: [id])
+  assessments  EvidenceAssessment[]
+
+  @@unique([organizationId, name, revision])
+}
+
+model EvidenceAssessment {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  evidenceId     String   @db.Uuid
+  submissionId   String?  @db.Uuid
+  rubricId       String   @db.Uuid
+  assessorId     String   @db.Uuid
+  scores         Json
+  weightedMean   Float?
+  complete       Boolean
+  overrideReason String?
+  createdAt      DateTime @default(now())
+
+  organization Organization  @relation(fields: [organizationId], references: [id])
+  evidence     Evidence      @relation(fields: [evidenceId], references: [id])
+  rubric       QualityRubric @relation(fields: [rubricId], references: [id])
+
+  @@index([evidenceId, createdAt])
+}
+
+model ReportSnapshot {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  persona        String
+  filters        Json
+  payload        Json
+  calculationRev Int      @default(1)
+  createdById    String   @db.Uuid
+  createdAt      DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id])
 }
 
 model IdempotencyRecord {

@@ -271,6 +271,7 @@ export function EvidenceDetailPage() {
             </li>
           ))}
         </ul>
+        <AssessmentPanel evidenceId={id!} />
         <h3 className="section-title mt-6">{t('submissionHistory')}</h3>
         {submissions.isLoading ? <LoadingBlock label={t('loadingEvidence')} /> : null}
         <ErrorText error={submissions.error} />
@@ -385,6 +386,30 @@ export function EvidenceDetailPage() {
         </div>
       </aside>
       ) : null}
+    </div>
+  );
+}
+
+function AssessmentPanel({ evidenceId }: { evidenceId: string }) {
+  const { t } = useI18n();
+  const client = useQueryClient();
+  const history = useQuery({
+    queryKey: ['assessments', evidenceId],
+    queryFn: () => api<Array<{ id: string; weightedMean: number | null; complete: boolean; createdAt: string }>>(`/evidence/${evidenceId}/assessments`),
+  });
+  const assess = useMutation({
+    mutationFn: () => api(`/evidence/${evidenceId}/assessments`, { method: 'POST', body: JSON.stringify({}) }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ['assessments', evidenceId] }),
+  });
+  const latest = history.data?.[0];
+  return (
+    <div className="mt-6">
+      <h3 className="section-title">{t('qualityScore')}</h3>
+      <p>{latest ? (latest.complete ? latest.weightedMean?.toFixed(1) : t('incompleteAssessment')) : '—'}</p>
+      <button className="btn" type="button" onClick={() => assess.mutate()} disabled={assess.isPending}>
+        {t('assessEvidence')}
+      </button>
+      <ErrorText error={history.error || assess.error} />
     </div>
   );
 }

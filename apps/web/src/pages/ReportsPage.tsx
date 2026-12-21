@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import { api } from '../lib/api';
+import { api, downloadFile } from '../lib/api';
 import { sentenceCase, type Analytics } from '../lib/analytics';
 import { ActivityLine, ColumnChart, GroupedBars, HorizontalBars, LollipopChart, Metric, StackedStatus } from '../components/charts';
 import { todayIso } from '../lib/dates';
@@ -31,9 +31,23 @@ export function ReportsPage() {
         title={t('reportTitle')}
         scope={t('reportScope')}
         actions={
-          <button className="btn no-print" type="button" onClick={() => window.print()}>
-            {t('printReport')}
-          </button>
+          <>
+            <button className="btn no-print" type="button" onClick={() => window.print()}>
+              {t('printReport')}
+            </button>
+            <button
+              className="btn no-print"
+              type="button"
+              onClick={() => {
+                void api<{ id: string }>('/reports/snapshots', {
+                  method: 'POST',
+                  body: JSON.stringify({ persona: 'audit-manager', from, to }),
+                }).then((snapshot) => downloadFile(`/reports/snapshots/${snapshot.id}/export`, 'readiness-report.csv'));
+              }}
+            >
+              {t('exportCsv')}
+            </button>
+          </>
         }
       />
       <FilterBar>

@@ -53,7 +53,8 @@ Evidence submit pins exact `DocumentVersion` rows. Reviewers cannot approve thei
 | Organization units and data scopes | Verified |
 | Transactional outbox and idempotent commands | Verified for evidence review commands |
 | Jalali calendar and bilingual date policy | Verified. Persian input uses Jalali. English uses Gregorian |
-| F01–F07, F09–F15 | Planned |
+| F05 request portal, F11 SLA, F02 deterministic assessments, F09 persona reports | Implemented. PDF and Word exports remain |
+| F01, F03, F04, F06, F07, F10, F12–F15 | Planned |
 | F08 custody ledger, signing, WORM, legal hold | Planned for M5 |
 | OpenAPI examples per route | Partial. Swagger is mounted. Controllers lack DTO classes |
 | Separation of duties on approval | Verified |
@@ -79,10 +80,10 @@ Evidence submit pins exact `DocumentVersion` rows. Reviewers cannot approve thei
 
 ## M1 — Requests, deadlines, assessments, dashboards
 
-- [ ] F05 Evidence request portal
-- [ ] F11 Remediation deadlines and escalation
-- [ ] F02 Deterministic evidence quality and sufficiency
-- [ ] F09 Executive dashboards and reporting
+- [x] F05 Evidence request portal
+- [x] F11 Remediation deadlines and escalation
+- [x] F02 Deterministic evidence quality and sufficiency
+- [x] F09 Executive dashboards and reporting
 
 **M1 exit** — An owner answers a request and a reviewer can trace the decision and overdue time.
 
@@ -134,11 +135,11 @@ Evidence submit pins exact `DocumentVersion` rows. Reviewers cannot approve thei
 - [ ] `/connectors` and `/collection-runs`
 - [ ] Batches A–D adapters, fixtures, contract tests, live tests recorded separately
 
-### F02 · Evidence quality and sufficiency · Planned
+### F02 · Evidence quality and sufficiency · In progress
 
-- [ ] Versioned rubric and immutable assessments
-- [ ] Deterministic checklist and expiry rules
-- [ ] Reviewer override with reason
+- [x] Versioned rubric and immutable assessments
+- [x] Deterministic checklist and expiry rules
+- [x] Reviewer override with reason
 - [ ] Optional local AI suggestions in M5
 
 ### F03 · Common controls and multi-framework mapping · Planned
@@ -153,11 +154,11 @@ Evidence submit pins exact `DocumentVersion` rows. Reviewers cannot approve thei
 - [ ] PASS / FAIL / UNKNOWN / ERROR / NOT_APPLICABLE
 - [ ] Deduplicated findings and `/control-tests`
 
-### F05 · Evidence request portal · Planned
+### F05 · Evidence request portal · Verified
 
-- [ ] Response revisions, assignments, comments, deadlines
-- [ ] Owner inbox and reviewer queue
-- [ ] Submit, accept, return, reassign, extension commands
+- [x] Response revisions, assignments, comments, deadlines
+- [x] Owner inbox and reviewer queue
+- [x] Submit, accept, return, reassign, extension commands
 
 ### F06 · Enterprise risk management · Planned
 
@@ -180,20 +181,21 @@ Evidence submit pins exact `DocumentVersion` rows. Reviewers cannot approve thei
 - [x] Preserve rejected submissions on resubmission
 - [ ] M5 custody ledger, signatures, WORM, legal holds, offline verifier
 
-### F09 · Executive dashboards and reporting · Planned
+### F09 · Executive dashboards and reporting · Implemented with verification pending
 
-- [ ] Persona views, shared metric definitions, snapshots
-- [ ] PDF, Word, spreadsheet and UI from one calculation service
+- [x] Persona views, shared metric definitions, snapshots
+- [x] CSV export and UI from one calculation service
+- [ ] PDF and Word exports
 
 ### F10 · Audit planning, fieldwork and workload · Planned
 
 - [ ] Audit universe, annual plans, sampling, working papers
 - [ ] Workload intervals and independent closure validation
 
-### F11 · Remediation deadlines and escalation · Planned
+### F11 · Remediation deadlines and escalation · Verified
 
-- [ ] Versioned SLA policies, business calendars, pauses, reminders
-- [ ] Deduplicated notifications
+- [x] Versioned SLA policies, business calendars, pauses, reminders
+- [x] Deduplicated notifications
 
 ### F12 · Versioned workflow designer · Planned
 
@@ -232,3 +234,4 @@ Evidence submit pins exact `DocumentVersion` rows. Reviewers cannot approve thei
 | Baseline | Verified | Inspected `2e2c935` and `8bc0274` | lint, typecheck, build, unit tests passed on 2026-12-21. Initial e2e critical flow failed on the standards table | Repair the standards assertion while delivering M0.1 |
 | M0.1 | Verified | Migration `20261221190000_evidence_submission_pinning`. Submit pins ready versions. Review UI, export, download, RAG citations and legacy unverified banner. | 2026-12-21 local stack: lint, typecheck, build, 35 API tests, 5 web tests, 2 e2e tests passed. Live F08: submit v1, upload v2, approve, export and download still resolve v1. Fresh and populated Postgres migrations applied. English and Persian evidence pages checked in the browser. Unauthenticated download 401. Unknown evidence 404. | Remaining M0 delivered next. |
 | M0 remaining | Verified | Migration `20261221220000_m0_scopes_sod_outbox`. Units, membership, delegated scope, assets, classification, SoD substitutes, outbox, idempotency, Jalali dates. | 2026-12-21 local: lint, typecheck, build, 40 API tests including live F08 with reviewer approval and admin self-approve 403, 6 web tests, 2 e2e tests. Fresh DB with pgvector and populated DB migrated. English organization page and Persian Jalali dates checked in the browser. | Next: M1 F05 request portal. |
+| M1 | Implemented with verification pending | Migration `20261221233000_m1_requests_sla_assessments`. Request portal, SLA tick, deterministic assessments, persona reports and CSV snapshots. | 2026-12-21 local: lint, typecheck, build, 44 API tests, 6 web tests, 2 e2e. Live: reviewer 404 on restricted request, return then second revision, accept, assessment mean 83. Fresh and populated migrations applied. English and Persian request pages checked. | PDF/Word report export remains. Next: M2 common controls. |

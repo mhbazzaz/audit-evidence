@@ -136,6 +136,7 @@ export class AuditsService {
         evidenceNeeded: body.evidenceNeeded,
         ownerId: body.ownerId,
         dueDate: startOfLocalDay(parseBusinessDate(body.dueDate.slice(0, 10))),
+        originalDueDate: startOfLocalDay(parseBusinessDate(body.dueDate.slice(0, 10))),
       },
     });
     await this.notifications.notify({

@@ -40,6 +40,8 @@ Lists filter by title, status, and valid-until dates. Date filters show today an
 
 An audit manager creates an audit, requests evidence from an owner, and records findings with severity, recommendation, owner, and due date. Finding pages open remediation actions. Completing remediation can point at evidence.
 
+The Requests page is the owner inbox and reviewer queue. An owner saves a draft response, attaches evidence, and submits. A reviewer returns an incomplete response with a reason, then accepts a later revision. Accepting a response does not approve the underlying evidence. Restricted requests stay hidden from other owners. Overdue is shown separately from request status.
+
 ## Dashboard, compliance, and reports
 
 Dashboard and Compliance show live readiness: covered controls over applicable controls. Reports add coverage, review, ledger, and activity views for a date range. Print uses the browser print dialog.

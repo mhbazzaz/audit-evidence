@@ -3,6 +3,8 @@ import { Queue, Worker } from 'bullmq';
 import IORedis from 'ioredis';
 import { ProcessingService } from '../documents/processing.service';
 import { OutboxService } from '../events/outbox.service';
+import { SlaService } from '../sla/sla.service';
+import { PrismaService } from '../common/prisma.service';
 
 @Injectable()
 export class JobRunner implements OnModuleInit, OnModuleDestroy {
@@ -10,14 +12,21 @@ export class JobRunner implements OnModuleInit, OnModuleDestroy {
   private connection?: IORedis;
   private queue?: Queue;
   private worker?: Worker;
+  private slaTimer?: NodeJS.Timeout;
 
   constructor(
     private readonly processing: ProcessingService,
     private readonly outbox: OutboxService,
+    private readonly sla: SlaService,
+    private readonly prisma: PrismaService,
   ) {}
 
   async onModuleInit() {
     this.outbox.start();
+    this.slaTimer = setInterval(() => {
+      void this.tickSla();
+    }, 60_000);
+    this.slaTimer.unref?.();
     const url = process.env.REDIS_URL ?? 'redis://localhost:6379';
     try {
       const connection = new IORedis(url, { maxRetriesPerRequest: null, lazyConnect: true });
@@ -51,7 +60,17 @@ export class JobRunner implements OnModuleInit, OnModuleDestroy {
     }
   }
 
+  private async tickSla() {
+    try {
+      const organizations = await this.prisma.organization.findMany({ select: { id: true } });
+      for (const organization of organizations) await this.sla.tick(organization.id);
+    } catch (error) {
+      this.logger.warn(`SLA tick skipped: ${String(error)}`);
+    }
+  }
+
   async onModuleDestroy() {
+    if (this.slaTimer) clearInterval(this.slaTimer);
     this.outbox.stop();
     try {
       await this.worker?.close();

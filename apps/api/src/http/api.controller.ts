@@ -30,6 +30,10 @@ import { AdminService } from '../admin/admin.service';
 import { OrganizationService } from '../organization/organization.service';
 import { OutboxService } from '../events/outbox.service';
 import { IdempotencyService } from '../events/idempotency.service';
+import { RequestsService } from '../requests/requests.service';
+import { SlaService } from '../sla/sla.service';
+import { AssessmentsService } from '../assessments/assessments.service';
+import { ReportsService } from '../reports/reports.service';
 import { AuditStatus, FindingSeverity, RemediationStatus, RequestStatus } from '@prisma/client';
 import { parsePage, pageResult } from '../common/pagination';
 import { localeFromRequest, type Locale } from '../common/locale';
@@ -51,6 +55,10 @@ export class ApiController {
     private readonly organization: OrganizationService,
     private readonly outbox: OutboxService,
     private readonly idempotency: IdempotencyService,
+    private readonly requests: RequestsService,
+    private readonly sla: SlaService,
+    private readonly assessments: AssessmentsService,
+    private readonly reports: ReportsService,
   ) {}
 
   @Get('auth/me')
@@ -339,9 +347,9 @@ export class ApiController {
   }
 
   @Post('audit-requests/:id/comments')
-  @RequirePermissions('audit.update')
-  commentRequest(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() body: { body: string }) {
-    return this.audits.commentRequest(user, id, body.body);
+  @RequirePermissions('audit.read')
+  commentRequest(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() body: { body: string; visibility?: string }) {
+    return this.requests.comment(user, id, body.body, body.visibility);
   }
 
   @Patch('audit-requests/:id')
@@ -575,5 +583,154 @@ export class ApiController {
   @RequirePermissions('admin.manage')
   replayOutbox(@CurrentUser() user: AuthUser, @Param('id') id: string) {
     return this.outbox.replay(user.organizationId, id);
+  }
+
+  @Get('audit-requests')
+  @RequirePermissions('audit.read')
+  requestInbox(@CurrentUser() user: AuthUser, @Query() query: { page?: string; pageSize?: string; mine?: string }) {
+    return this.requests.inbox(user, query);
+  }
+
+  @Get('audit-requests/:id')
+  @RequirePermissions('audit.read')
+  requestItem(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.requests.get(user, id);
+  }
+
+  @Post('audit-requests/:id/responses')
+  @RequirePermissions('audit.read')
+  respond(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() body: { notes: string; evidenceIds?: string[] }) {
+    return this.requests.respond(user, id, body);
+  }
+
+  @Post('audit-requests/:id/submit')
+  @RequirePermissions('audit.read')
+  submitResponse(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.requests.submit(user, id);
+  }
+
+  @Post('audit-requests/:id/accept')
+  @RequirePermissions('audit.update')
+  acceptResponse(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() body: { note?: string }) {
+    return this.requests.accept(user, id, body.note);
+  }
+
+  @Post('audit-requests/:id/return')
+  @RequirePermissions('audit.update')
+  returnResponse(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() body: { reason: string }) {
+    return this.requests.returnResponse(user, id, body.reason);
+  }
+
+  @Post('audit-requests/:id/reassign')
+  @RequirePermissions('audit.update')
+  reassign(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() body: { ownerId: string }) {
+    return this.requests.reassign(user, id, body.ownerId);
+  }
+
+  @Post('audit-requests/:id/extensions')
+  @RequirePermissions('audit.read')
+  requestExtension(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Body() body: { reason: string; proposedDue: string },
+  ) {
+    return this.requests.requestExtension(user, id, body);
+  }
+
+  @Post('audit-requests/:id/extensions/:extensionId/approve')
+  @RequirePermissions('audit.update')
+  approveExtension(@CurrentUser() user: AuthUser, @Param('id') id: string, @Param('extensionId') extensionId: string) {
+    return this.requests.decideExtension(user, id, extensionId, true);
+  }
+
+  @Get('sla-policies')
+  @RequirePermissions('audit.read')
+  slaPolicies(@CurrentUser() user: AuthUser) {
+    return this.sla.list(user.organizationId);
+  }
+
+  @Post('sla-policies')
+  @RequirePermissions('admin.manage')
+  createSla(
+    @CurrentUser() user: AuthUser,
+    @Body() body: { name: string; appliesTo: string; hours: number; reminderHours?: number; severity?: string },
+  ) {
+    return this.sla.createPolicy(user, body);
+  }
+
+  @Get('sla-policies/holidays')
+  @RequirePermissions('audit.read')
+  holidays(@CurrentUser() user: AuthUser) {
+    return this.sla.holidays(user.organizationId);
+  }
+
+  @Post('sla-policies/holidays')
+  @RequirePermissions('admin.manage')
+  addHoliday(@CurrentUser() user: AuthUser, @Body() body: { day: string; name: string }) {
+    return this.sla.addHoliday(user, body);
+  }
+
+  @Post('sla-policies/simulate')
+  @RequirePermissions('audit.read')
+  simulateSla(@CurrentUser() user: AuthUser, @Body() body: { start: string; hours: number; pauseHours?: number }) {
+    return this.sla.simulate(user.organizationId, body);
+  }
+
+  @Post('sla-policies/tick')
+  @RequirePermissions('admin.manage')
+  tickSla(@CurrentUser() user: AuthUser) {
+    return this.sla.tick(user.organizationId);
+  }
+
+  @Post('evidence/:id/assessments')
+  @RequirePermissions('evidence.read')
+  assess(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Body() body: { scores?: Record<string, { score: number | null; reason: string }>; reason?: string },
+  ) {
+    return this.assessments.assess(user, id, body.scores ? body : undefined);
+  }
+
+  @Get('evidence/:id/assessments')
+  @RequirePermissions('evidence.read')
+  assessmentHistory(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.assessments.history(user.organizationId, id);
+  }
+
+  @Get('quality-rubrics')
+  @RequirePermissions('evidence.read')
+  rubrics(@CurrentUser() user: AuthUser) {
+    return this.assessments.rubrics(user.organizationId);
+  }
+
+  @Get('reports/personas/:persona')
+  @RequirePermissions('report.generate')
+  personaReport(
+    @CurrentUser() user: AuthUser,
+    @Param('persona') persona: string,
+    @Query() query: { from?: string; to?: string },
+    @Req() req: Request & { locale?: Locale },
+  ) {
+    return this.reports.persona(user, persona, query, localeFromRequest(req));
+  }
+
+  @Post('reports/snapshots')
+  @RequirePermissions('report.generate')
+  snapshotReport(
+    @CurrentUser() user: AuthUser,
+    @Body() body: { persona: string; from?: string; to?: string },
+    @Req() req: Request & { locale?: Locale },
+  ) {
+    return this.reports.snapshot(user, body.persona, body, localeFromRequest(req));
+  }
+
+  @Get('reports/snapshots/:id/export')
+  @RequirePermissions('report.generate')
+  async exportSnapshot(@CurrentUser() user: AuthUser, @Param('id') id: string, @Res() res: Response) {
+    const csv = await this.reports.exportCsv(user, id);
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.attachment('readiness-report.csv');
+    res.send(csv);
   }
 }

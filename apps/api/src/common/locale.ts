@@ -71,6 +71,23 @@ const FA_MESSAGES: Record<string, string> = {
   'A substitute reason is required': 'دلیل جانشین الزامی است',
   'A substitute must be a different person': 'جانشین باید فرد دیگری باشد',
   'Substitute dates are invalid': 'تاریخ‌های جانشینی معتبر نیست',
+  'A response note is required': 'یادداشت پاسخ الزامی است',
+  'Create a response before submitting': 'پیش از ارسال یک پاسخ ایجاد کنید',
+  'Attach at least one evidence item before submitting': 'پیش از ارسال حداقل یک شواهد پیوست کنید',
+  'A return reason is required': 'دلیل بازگشت الزامی است',
+  'An extension reason is required': 'دلیل تمدید الزامی است',
+  'This request is closed': 'این درخواست بسته است',
+  'No submitted response is waiting for review': 'پاسخ ارسال‌شده‌ای برای بررسی نیست',
+  'Internal notes require audit update': 'یادداشت داخلی نیازمند مجوز به‌روزرسانی ممیزی است',
+  'SLA policy not found': 'سیاست مهلت پیدا نشد',
+  'Quality rubric not found': 'معیار کیفیت پیدا نشد',
+  'An override reason is required': 'دلیل جایگزینی الزامی است',
+  'Report snapshot not found': 'نسخه گزارش پیدا نشد',
+  'Request response submitted': 'پاسخ درخواست ارسال شد',
+  'Request overdue': 'درخواست از موعد گذشته است',
+  'Request due soon': 'موعد درخواست نزدیک است',
+  'Extension not found': 'تمدید پیدا نشد',
+  'Policy name and hours are required': 'نام سیاست و ساعت الزامی است',
 };
 
 export const FORMULA_EN =

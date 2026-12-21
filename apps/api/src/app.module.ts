@@ -37,6 +37,10 @@ import { ScopeService } from './access/scope.service';
 import { OrganizationService } from './organization/organization.service';
 import { OutboxService } from './events/outbox.service';
 import { IdempotencyService } from './events/idempotency.service';
+import { RequestsService } from './requests/requests.service';
+import { SlaService } from './sla/sla.service';
+import { AssessmentsService } from './assessments/assessments.service';
+import { ReportsService } from './reports/reports.service';
 
 @Module({
   imports: [
@@ -65,6 +69,10 @@ import { IdempotencyService } from './events/idempotency.service';
     OrganizationService,
     OutboxService,
     IdempotencyService,
+    RequestsService,
+    SlaService,
+    AssessmentsService,
+    ReportsService,
     OllamaProvider,
     LocalWorkflowEngine,
     CamundaWorkflowEngine,

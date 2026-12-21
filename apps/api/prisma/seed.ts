@@ -410,6 +410,28 @@ async function main() {
     });
   }
 
+  await prisma.slaPolicy.upsert({
+    where: { organizationId_name_revision: { organizationId: organization.id, name: 'Default request SLA', revision: 1 } },
+    update: { active: true },
+    create: {
+      organizationId: organization.id,
+      name: 'Default request SLA',
+      revision: 1,
+      appliesTo: 'REQUEST',
+      hours: 72,
+    },
+  });
+  await prisma.qualityRubric.upsert({
+    where: { organizationId_name_revision: { organizationId: organization.id, name: 'Default evidence quality', revision: 1 } },
+    update: { active: true },
+    create: {
+      organizationId: organization.id,
+      name: 'Default evidence quality',
+      revision: 1,
+      weights: { relevance: 20, completeness: 20, freshness: 20, authenticity: 20, coverage: 20 },
+    },
+  });
+
   console.log('Seeded Demo Bank');
 }
 

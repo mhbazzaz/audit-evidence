@@ -28,6 +28,7 @@ export type Me = {
 export const PAGE_PERMISSION: Record<string, PermissionCode> = {
   '/': 'control.read',
   '/audits': 'audit.read',
+  '/requests': 'audit.read',
   '/evidence': 'evidence.read',
   '/documents': 'document.read',
   '/controls': 'control.read',

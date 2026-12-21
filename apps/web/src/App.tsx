@@ -25,6 +25,8 @@ import { ReportsPage } from './pages/ReportsPage';
 import { AdminPage } from './pages/AdminPage';
 import { OrganizationPage } from './pages/OrganizationPage';
 import { SearchPage } from './pages/SearchPage';
+import { RequestsPage } from './pages/RequestsPage';
+import { RequestDetailPage } from './pages/RequestDetailPage';
 
 function RequireAuth({ children }: { children: ReactNode }) {
   if (!getToken()) return <Navigate to="/login" replace />;
@@ -72,6 +74,8 @@ export default function App() {
         <Route path="evidence/:id" element={<RequireAccess><EvidenceDetailPage /></RequireAccess>} />
         <Route path="audits" element={<RequireAccess><AuditsPage /></RequireAccess>} />
         <Route path="audits/:id" element={<RequireAccess><AuditDetailPage /></RequireAccess>} />
+        <Route path="requests" element={<RequireAccess><RequestsPage /></RequireAccess>} />
+        <Route path="requests/:id" element={<RequireAccess><RequestDetailPage /></RequireAccess>} />
         <Route path="findings" element={<RequireAccess><FindingsPage /></RequireAccess>} />
         <Route path="findings/:id" element={<RequireAccess><FindingDetailPage /></RequireAccess>} />
         <Route path="compliance" element={<RequireAccess><CompliancePage /></RequireAccess>} />

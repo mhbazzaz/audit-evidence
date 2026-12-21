@@ -127,3 +127,25 @@ Date-only filters and deadlines accept Gregorian `YYYY-MM-DD` or Jalali `YYYY-MM
 |---|---|---|
 | GET | `/health` | public |
 | GET | `/ready` | public |
+
+## Requests, SLA, assessments and reports
+
+| Method | Path | Permission |
+|---|---|---|
+| GET | `/audit-requests` | `audit.read` |
+| GET | `/audit-requests/:id` | `audit.read` |
+| POST | `/audit-requests/:id/responses` | `audit.read` |
+| POST | `/audit-requests/:id/submit` | `audit.read` |
+| POST | `/audit-requests/:id/accept` | `audit.update` |
+| POST | `/audit-requests/:id/return` | `audit.update` |
+| POST | `/audit-requests/:id/reassign` | `audit.update` |
+| POST | `/audit-requests/:id/extensions` | `audit.read` |
+| GET | `/sla-policies` | `audit.read` |
+| POST | `/sla-policies/simulate` | `audit.read` |
+| POST | `/evidence/:id/assessments` | `evidence.read` |
+| GET | `/evidence/:id/assessments` | `evidence.read` |
+| GET | `/reports/personas/:persona` | `report.generate` |
+| POST | `/reports/snapshots` | `report.generate` |
+| GET | `/reports/snapshots/:id/export` | `report.generate` |
+
+Restricted requests return 404 to anyone except the owner and audit managers. Overdue is derived from the due date and is independent of lifecycle status. Accepting a response does not approve the underlying evidence.

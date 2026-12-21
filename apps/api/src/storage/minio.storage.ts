@@ -48,4 +48,13 @@ export class MinioStorage implements StorageProvider {
       return false;
     }
   }
+
+  async capabilities() {
+    try {
+      await this.client.getObjectLockConfig(this.bucket);
+      return { provider: 'minio', worm: false, versioning: false };
+    } catch {
+      return { provider: 'minio', worm: false, versioning: false };
+    }
+  }
 }

@@ -58,6 +58,14 @@ The header search box looks through indexed document text. Results are paginated
 
 Ask a question, optionally scoped to a control. The answer must cite retrieved chunks. If the indexed evidence cannot support an answer, the assistant says so. Open a citation to read the excerpt.
 
+## Risk, workflows and planning
+
+Risks records inherent and residual 1–5 scores. The heatmap drills into one likelihood and impact cell. A time-limited acceptance expires into review and appears on the next audit universe. Workflows drafts, publishes and starts a revision. Running instances stay on the revision that started them. Planning shows the audit universe, annual capacity, overbooked owners, seeded samples and workload minutes.
+
+## Integrity, gaps, regulation, vendors and benchmarks
+
+Integrity exports a signed manifest, records custody events and places legal holds. Gap analysis lists unsupported controls, overdue requests and expired evidence. Regulatory change imports a circular once per digest and creates owner tasks only after approval. Vendors keep supplier records isolated behind invitation tokens. Benchmarks compare internal periods in percentage points and suppress small cohorts.
+
 ## Administration
 
 Administrators assign application roles, maintain organization units and assets, read the audit log, replay outbox events, and reindex search. Creating the Keycloak account is a separate step. See [keycloak.md](keycloak.md).

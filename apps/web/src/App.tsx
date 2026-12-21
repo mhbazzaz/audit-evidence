@@ -32,6 +32,16 @@ import { CommonControlDetailPage } from './pages/CommonControlDetailPage';
 import { FrameworkMappingsPage } from './pages/FrameworkMappingsPage';
 import { ConnectorsPage } from './pages/ConnectorsPage';
 import { ControlTestsPage } from './pages/ControlTestsPage';
+import { RisksPage } from './pages/RisksPage';
+import { RiskDetailPage } from './pages/RiskDetailPage';
+import { WorkflowsPage } from './pages/WorkflowsPage';
+import { PlanningPage } from './pages/PlanningPage';
+import { IntegrityPage } from './pages/IntegrityPage';
+import { GapAnalysisPage } from './pages/GapAnalysisPage';
+import { RegulatoryPage } from './pages/RegulatoryPage';
+import { VendorsPage } from './pages/VendorsPage';
+import { BenchmarksPage } from './pages/BenchmarksPage';
+import { OperationsPage } from './pages/OperationsPage';
 
 function RequireAuth({ children }: { children: ReactNode }) {
   if (!getToken()) return <Navigate to="/login" replace />;
@@ -78,6 +88,16 @@ export default function App() {
         <Route path="framework-mappings" element={<RequireAccess><FrameworkMappingsPage /></RequireAccess>} />
         <Route path="connectors" element={<RequireAccess><ConnectorsPage /></RequireAccess>} />
         <Route path="control-tests" element={<RequireAccess><ControlTestsPage /></RequireAccess>} />
+        <Route path="risks" element={<RequireAccess><RisksPage /></RequireAccess>} />
+        <Route path="risks/:id" element={<RequireAccess><RiskDetailPage /></RequireAccess>} />
+        <Route path="workflows" element={<RequireAccess><WorkflowsPage /></RequireAccess>} />
+        <Route path="planning" element={<RequireAccess><PlanningPage /></RequireAccess>} />
+        <Route path="integrity" element={<RequireAccess><IntegrityPage /></RequireAccess>} />
+        <Route path="gap-analysis" element={<RequireAccess><GapAnalysisPage /></RequireAccess>} />
+        <Route path="regulatory" element={<RequireAccess><RegulatoryPage /></RequireAccess>} />
+        <Route path="vendors" element={<RequireAccess><VendorsPage /></RequireAccess>} />
+        <Route path="benchmarks" element={<RequireAccess><BenchmarksPage /></RequireAccess>} />
+        <Route path="operations" element={<RequireAccess><OperationsPage /></RequireAccess>} />
         <Route path="documents" element={<RequireAccess><DocumentsPage /></RequireAccess>} />
         <Route path="documents/:id" element={<RequireAccess><DocumentDetailPage /></RequireAccess>} />
         <Route path="evidence" element={<RequireAccess><EvidencePage /></RequireAccess>} />

@@ -31,4 +31,8 @@ export class DiskStorage implements StorageProvider {
       return false;
     }
   }
+
+  async capabilities() {
+    return { provider: 'disk', worm: false, versioning: false };
+  }
 }

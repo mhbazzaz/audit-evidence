@@ -39,6 +39,10 @@ import { ApplicabilityDecision, MappingStrength } from '@prisma/client';
 import type { FrameworkFixture } from '../domain/framework-fixtures';
 import { CollectionService } from '../collection/collection.service';
 import { MonitoringService } from '../monitoring/monitoring.service';
+import { RisksService } from '../risks/risks.service';
+import { DesignerService } from '../workflows/designer.service';
+import { PlanningService } from '../planning/planning.service';
+import type { WorkflowGraph } from '../domain/workflow-graph';
 import { AuditStatus, FindingSeverity, RemediationStatus, RequestStatus } from '@prisma/client';
 import { parsePage, pageResult } from '../common/pagination';
 import { localeFromRequest, type Locale } from '../common/locale';
@@ -67,6 +71,9 @@ export class ApiController {
     private readonly mappings: MappingsService,
     private readonly collection: CollectionService,
     private readonly monitoring: MonitoringService,
+    private readonly risks: RisksService,
+    private readonly designer: DesignerService,
+    private readonly planning: PlanningService,
   ) {}
 
   @Get('auth/me')
@@ -1043,5 +1050,221 @@ export class ApiController {
     @Body() body: { rationale: string; expiresAt: string },
   ) {
     return this.monitoring.addException(user, id, body);
+  }
+
+  @Get('risks')
+  @RequirePermissions('risk.read')
+  risksList(@CurrentUser() user: AuthUser, @Query() query: { page?: string; pageSize?: string; q?: string }) {
+    return this.risks.list(user.organizationId, query);
+  }
+
+  @Post('risks')
+  @RequirePermissions('risk.manage')
+  createRisk(@CurrentUser() user: AuthUser, @Body() body: { code: string; title: string; description?: string }) {
+    return this.risks.create(user, body);
+  }
+
+  @Get('risks/heatmap')
+  @RequirePermissions('risk.read')
+  riskHeatmap(@CurrentUser() user: AuthUser, @Query('cell') cell?: string) {
+    return this.risks.heatmap(user.organizationId, cell);
+  }
+
+  @Get('kris')
+  @RequirePermissions('risk.read')
+  kris(@CurrentUser() user: AuthUser) {
+    return this.risks.kris(user.organizationId);
+  }
+
+  @Post('kris')
+  @RequirePermissions('risk.manage')
+  createKri(@CurrentUser() user: AuthUser, @Body() body: { code: string; name: string; unit: string; threshold: number }) {
+    return this.risks.createKri(user, body);
+  }
+
+  @Post('kris/:id/observations')
+  @RequirePermissions('risk.manage')
+  observeKri(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() body: { value: number; observedAt?: string }) {
+    return this.risks.observeKri(user, id, body);
+  }
+
+  @Post('risks/expire-tick')
+  @RequirePermissions('admin.manage')
+  expireRisks(@CurrentUser() user: AuthUser) {
+    return this.risks.tick(user.organizationId);
+  }
+
+  @Get('risks/:id')
+  @RequirePermissions('risk.read')
+  risk(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.risks.get(user.organizationId, id);
+  }
+
+  @Post('risks/:id/assessments')
+  @RequirePermissions('risk.manage')
+  assessRisk(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Body() body: { kind: 'INHERENT' | 'RESIDUAL'; likelihood: number; impact: number; justification: string },
+  ) {
+    return this.risks.assess(user, id, body);
+  }
+
+  @Post('risks/:id/treatments')
+  @RequirePermissions('risk.manage')
+  treatRisk(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() body: { strategy: string; plan: string; cost?: number; dueDate?: string }) {
+    return this.risks.treat(user, id, body);
+  }
+
+  @Post('risks/:id/acceptances')
+  @RequirePermissions('risk.accept')
+  acceptRisk(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Body() body: { rationale: string; expiresAt: string; appetite?: number; compensating?: string },
+  ) {
+    return this.risks.accept(user, id, body);
+  }
+
+  @Get('workflow-definitions')
+  @RequirePermissions('audit.read')
+  workflowDefinitions(@CurrentUser() user: AuthUser) {
+    return this.designer.list(user.organizationId);
+  }
+
+  @Post('workflow-definitions')
+  @RequirePermissions('workflow.manage')
+  createWorkflow(@CurrentUser() user: AuthUser, @Body() body: { code: string; name: string; engine?: string; graph: WorkflowGraph }) {
+    return this.designer.create(user, body);
+  }
+
+  @Post('workflow-definitions/validate')
+  @RequirePermissions('audit.read')
+  validateWorkflow(@Body() body: { graph: WorkflowGraph }) {
+    return this.designer.validate(body.graph);
+  }
+
+  @Post('workflow-definitions/:id/revisions')
+  @RequirePermissions('workflow.manage')
+  addWorkflowRevision(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() body: { graph: WorkflowGraph }) {
+    return this.designer.addRevision(user, id, body.graph);
+  }
+
+  @Post('workflow-definitions/:id/revisions/:revisionId/publish')
+  @RequirePermissions('workflow.manage')
+  publishWorkflow(@CurrentUser() user: AuthUser, @Param('id') id: string, @Param('revisionId') revisionId: string) {
+    return this.designer.publish(user, id, revisionId);
+  }
+
+  @Post('workflow-definitions/:id/revisions/:revisionId/simulate')
+  @RequirePermissions('audit.read')
+  simulateWorkflow(@CurrentUser() user: AuthUser, @Param('id') id: string, @Param('revisionId') revisionId: string) {
+    return this.designer.simulate(user, id, revisionId);
+  }
+
+  @Post('workflow-definitions/:id/instances')
+  @RequirePermissions('workflow.manage')
+  startWorkflow(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() body: { businessKey: string }) {
+    return this.designer.start(user, id, body.businessKey);
+  }
+
+  @Get('workflow-instances')
+  @RequirePermissions('audit.read')
+  workflowInstances(@CurrentUser() user: AuthUser) {
+    return this.designer.listInstances(user.organizationId);
+  }
+
+  @Get('workflow-instances/:id')
+  @RequirePermissions('audit.read')
+  inspectWorkflow(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.designer.inspect(user.organizationId, id);
+  }
+
+  @Post('workflow-instances/:id/retry-remote')
+  @RequirePermissions('workflow.manage')
+  retryWorkflow(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.designer.retryRemote(user, id);
+  }
+
+  @Post('workflow-instances/:id/tasks/:stepId/complete')
+  @RequirePermissions('audit.read')
+  completeWorkflowTask(@CurrentUser() user: AuthUser, @Param('id') id: string, @Param('stepId') stepId: string) {
+    return this.designer.complete(user, id, stepId);
+  }
+
+  @Get('audit-universe')
+  @RequirePermissions('audit.read')
+  universe(@CurrentUser() user: AuthUser) {
+    return this.planning.universe(user.organizationId);
+  }
+
+  @Post('audit-universe')
+  @RequirePermissions('audit.plan')
+  createUniverse(@CurrentUser() user: AuthUser, @Body() body: { kind: string; code: string; name: string; inherentScore?: number }) {
+    return this.planning.createUniverse(user, body);
+  }
+
+  @Get('annual-plans')
+  @RequirePermissions('audit.read')
+  plans(@CurrentUser() user: AuthUser) {
+    return this.planning.listPlans(user.organizationId);
+  }
+
+  @Post('annual-plans')
+  @RequirePermissions('audit.plan')
+  createPlan(@CurrentUser() user: AuthUser, @Body() body: { year: number; capacityHours: number }) {
+    return this.planning.createPlan(user, body);
+  }
+
+  @Get('annual-plans/:id')
+  @RequirePermissions('audit.read')
+  plan(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.planning.plan(user.organizationId, id);
+  }
+
+  @Post('annual-plans/:id/engagements')
+  @RequirePermissions('audit.plan')
+  addEngagement(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Body() body: { name: string; hours: number; ownerId: string; startsOn: string; endsOn: string; universeItemId?: string },
+  ) {
+    return this.planning.addEngagement(user, id, body);
+  }
+
+  @Post('samples')
+  @RequirePermissions('audit.plan')
+  sample(@CurrentUser() user: AuthUser, @Body() body: { population: string[]; sampleSize: number; seed: string; method?: string; auditId?: string }) {
+    return this.planning.sample(user, body);
+  }
+
+  @Get('workload')
+  @RequirePermissions('audit.read')
+  workload(@CurrentUser() user: AuthUser) {
+    return this.planning.workload(user.organizationId);
+  }
+
+  @Post('workload')
+  @RequirePermissions('audit.update')
+  startInterval(@CurrentUser() user: AuthUser, @Body() body: { stage: string; eligibleIds: string[]; auditId?: string; startedAt?: string }) {
+    return this.planning.startInterval(user, body);
+  }
+
+  @Post('workload/:id/complete')
+  @RequirePermissions('audit.update')
+  completeInterval(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() body: { endedAt?: string }) {
+    return this.planning.completeInterval(user, id, body.endedAt);
+  }
+
+  @Post('workload/:id/reopen')
+  @RequirePermissions('audit.update')
+  reopenInterval(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.planning.reopenInterval(user, id);
+  }
+
+  @Post('findings/:id/close')
+  @RequirePermissions('audit.update')
+  closeFinding(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() body: { evidenceId: string; reason?: string }) {
+    return this.planning.closeFinding(user, id, body);
   }
 }

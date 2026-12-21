@@ -20,7 +20,20 @@ export type PermissionCode =
   | 'collection.run'
   | 'collection.read'
   | 'controltest.manage'
-  | 'controltest.read';
+  | 'controltest.read'
+  | 'risk.read'
+  | 'risk.manage'
+  | 'risk.accept'
+  | 'workflow.manage'
+  | 'audit.plan'
+  | 'integrity.read'
+  | 'integrity.manage'
+  | 'regulatory.read'
+  | 'regulatory.manage'
+  | 'vendor.read'
+  | 'vendor.manage'
+  | 'benchmark.read'
+  | 'ops.read';
 
 export type Me = {
   id: string;
@@ -41,6 +54,15 @@ export const PAGE_PERMISSION: Record<string, PermissionCode> = {
   '/framework-mappings': 'control.read',
   '/connectors': 'collection.read',
   '/control-tests': 'controltest.read',
+  '/risks': 'risk.read',
+  '/workflows': 'audit.read',
+  '/planning': 'audit.read',
+  '/integrity': 'integrity.read',
+  '/gap-analysis': 'ai.use',
+  '/regulatory': 'regulatory.read',
+  '/vendors': 'vendor.read',
+  '/benchmarks': 'benchmark.read',
+  '/operations': 'ops.read',
   '/standards': 'control.read',
   '/compliance': 'control.read',
   '/findings': 'audit.read',

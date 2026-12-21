@@ -33,6 +33,7 @@ import { RagService } from './ai/rag.service';
 import { AdminService } from './admin/admin.service';
 import { HealthController } from './health/health.controller';
 import { ApiController } from './http/api.controller';
+import { EnterpriseController } from './http/enterprise.controller';
 import { ScopeService } from './access/scope.service';
 import { OrganizationService } from './organization/organization.service';
 import { OutboxService } from './events/outbox.service';
@@ -44,6 +45,15 @@ import { ReportsService } from './reports/reports.service';
 import { MappingsService } from './mappings/mappings.service';
 import { CollectionService } from './collection/collection.service';
 import { MonitoringService } from './monitoring/monitoring.service';
+import { RisksService } from './risks/risks.service';
+import { DesignerService } from './workflows/designer.service';
+import { PlanningService } from './planning/planning.service';
+import { IntegrityService } from './integrity/integrity.service';
+import { GapService } from './ai/gap.service';
+import { RegulatoryService } from './regulatory/regulatory.service';
+import { VendorsService } from './vendors/vendors.service';
+import { BenchmarksService } from './benchmarks/benchmarks.service';
+import { OpsService } from './ops/ops.service';
 
 @Module({
   imports: [
@@ -53,7 +63,7 @@ import { MonitoringService } from './monitoring/monitoring.service';
       throttlers: [{ ttl: 60_000, limit: 120 }],
     }),
   ],
-  controllers: [HealthController, ApiController],
+  controllers: [HealthController, ApiController, EnterpriseController],
   providers: [
     AuditLogService,
     NotificationsService,
@@ -79,6 +89,15 @@ import { MonitoringService } from './monitoring/monitoring.service';
     MappingsService,
     CollectionService,
     MonitoringService,
+    RisksService,
+    DesignerService,
+    PlanningService,
+    IntegrityService,
+    GapService,
+    RegulatoryService,
+    VendorsService,
+    BenchmarksService,
+    OpsService,
     OllamaProvider,
     LocalWorkflowEngine,
     CamundaWorkflowEngine,

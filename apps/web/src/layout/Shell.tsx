@@ -48,15 +48,24 @@ export function Shell() {
     ['/findings', t('findings'), IconFindings],
     ['/connectors', t('connectors'), IconAdmin],
     ['/control-tests', t('controlTests'), IconCompliance],
+    ['/risks', t('risks'), IconFindings],
+    ['/workflows', t('workflows'), IconAudits],
+    ['/planning', t('planning'), IconAudits],
+    ['/integrity', t('integrity'), IconEvidence],
+    ['/gap-analysis', t('gapAnalysis'), IconAssistant],
+    ['/regulatory', t('regulatory'), IconStandards],
+    ['/vendors', t('vendors'), IconAdmin],
+    ['/benchmarks', t('benchmarks'), IconCompliance],
     ['/assistant', t('assistant'), IconAssistant],
     ['/reports', t('reports'), IconReports],
     ['/organization', t('organization'), IconAdmin],
+    ['/operations', t('operations'), IconAdmin],
     ['/admin', t('administration'), IconAdmin],
   ] as const;
   const groups = [
     { label: t('workspaceGroup'), items: nav.slice(0, 5) },
-    { label: t('governanceGroup'), items: nav.slice(5, 13) },
-    { label: t('toolsGroup'), items: nav.slice(13) },
+    { label: t('governanceGroup'), items: nav.slice(5, 21) },
+    { label: t('toolsGroup'), items: nav.slice(21) },
   ];
   const displayName = access.me.data?.displayName ?? t('signedIn');
 

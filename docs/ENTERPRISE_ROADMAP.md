@@ -288,5 +288,8 @@ Append one short entry per completed or partial work item below. Preserve earlie
 | M1 | Implemented with verification pending | Migration `20261221233000_m1_requests_sla_assessments` | 2026-12-21 local: request return/resubmit, assessment 83, EN/FA request UI | PDF/Word exports remain. Next: M2 |
 | M2 | Verified | Migration `20261222001000_m2_common_controls_mappings` | 2026-12-21 local: inherited coverage, partial gap, import idempotency, EN/FA mapping UI | Next: M3 |
 | M3 | Implemented with verification pending | Migration `20261222010000_m3_collection_monitoring` | 2026-12-21 local: fixture replay, interrupt, one finding per failure, EN/FA UI | Live vendor connectors pending. Next: M4 |
+| M4 | Verified | Migrations `20261222020000_m4_risk_workflow_planning` and `20261222021000_m4_assignee_kri_universe` | 2026-12-21 local: residual expiry, workflow pin, overbooked plan, EN/FA UI | Next: M5 |
+| M5 | Implemented with verification pending | Migration `20261222030000_m5_m6_integrity_ai_reg_vendor_ops` | 2026-12-21 local: signed export verify, tamper invalid, gap acceptance | HSM and confirmed WORM pending. Next: M6 |
+| M6 | Implemented with verification pending | Same M5/M6 migration plus ops metrics and license import | 2026-12-21 local: circular idempotency, supplier isolation, +10 points, fresh migrate | Air-gap install and restore drill pending |
 
 Allowed states are Planned, In progress, Blocked, Implemented with verification pending and Verified. Identify the exact environment and date for each verification. Report failures directly and leave concrete reproduction steps. Do not claim certification or regulatory compliance from software checks alone.

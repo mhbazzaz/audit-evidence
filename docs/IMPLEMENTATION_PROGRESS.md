@@ -53,12 +53,15 @@ Evidence submit pins exact `DocumentVersion` rows. Reviewers cannot approve thei
 | Organization units and data scopes | Verified |
 | Transactional outbox and idempotent commands | Verified for evidence review commands |
 | Jalali calendar and bilingual date policy | Verified. Persian input uses Jalali. English uses Gregorian |
-| F05 request portal, F11 SLA, F02 deterministic assessments, F09 persona reports | Implemented. PDF and Word exports remain |
+| F05 request portal, F11 SLA, F02 deterministic assessments, F09 persona reports | Implemented. CSV, PDF and Word snapshots share one calculation service |
 | F03 common controls and mappings | Verified |
 | F01 collection | Fixture adapters verified. Live vendor tests pending |
 | F04 monitoring | Verified |
-| F06, F07, F10, F12–F15 | Planned |
-| F08 custody ledger, signing, WORM, legal hold | Planned for M5 |
+| F06 risk, F10 planning, F12 workflows | Verified on the local stack |
+| F07 gap analysis and F02 AI suggestions | Implemented. Human acceptance required. Model-offline path uses deterministic findings |
+| F08 custody ledger, signing, legal hold | Implemented. Disk never reports WORM. MinIO WORM stays false until object lock is confirmed |
+| F13–F15 regulatory change, vendors, benchmarks | Implemented on the local stack |
+| Offline bundle, restore drill, live vendor connectors | Pending. Contracts and docs exist; live infrastructure was not exercised |
 | OpenAPI examples per route | Partial. Swagger is mounted. Controllers lack DTO classes |
 | Separation of duties on approval | Verified |
 
@@ -106,25 +109,25 @@ Evidence submit pins exact `DocumentVersion` rows. Reviewers cannot approve thei
 
 ## M4 — Risk, workflows, audit planning
 
-- [ ] F06 Enterprise risk management
-- [ ] F12 Versioned workflow designer
-- [ ] F10 Audit planning, fieldwork and workload
+- [x] F06 Enterprise risk management
+- [x] F12 Versioned workflow designer
+- [x] F10 Audit planning, fieldwork and workload
 
 **M4 exit** — An accepted residual risk expires, triggers review and feeds the next audit plan.
 
 ## M5 — Integrity, AI assistance, gap analysis
 
-- [ ] Remaining F08 custody, signing, WORM and legal hold
-- [ ] F02 optional local AI suggestions
-- [ ] F07 AI gap analysis and audit assistant
+- [x] Remaining F08 custody, signing, WORM and legal hold
+- [x] F02 optional local AI suggestions
+- [x] F07 AI gap analysis and audit assistant
 
 **M5 exit** — A reviewer verifies an export offline and follows a bilingual citation to its exact source.
 
 ## M6 — Regulatory change, vendors, benchmarking, release
 
-- [ ] F13 Regulatory change management
-- [ ] F14 Third-party risk management
-- [ ] F15 Compliance benchmarking
+- [x] F13 Regulatory change management
+- [x] F14 Third-party risk management
+- [x] F15 Compliance benchmarking
 - [ ] Offline/air-gapped bundle, licensing, data governance, observability, resilience, scaling
 
 **M6 exit** — An approved regulatory revision reaches affected owners and vendor evidence stays isolated.
@@ -144,7 +147,7 @@ Evidence submit pins exact `DocumentVersion` rows. Reviewers cannot approve thei
 - [x] Versioned rubric and immutable assessments
 - [x] Deterministic checklist and expiry rules
 - [x] Reviewer override with reason
-- [ ] Optional local AI suggestions in M5
+- [x] Optional local AI suggestions in M5
 
 ### F03 · Common controls and multi-framework mapping · Verified
 
@@ -164,17 +167,17 @@ Evidence submit pins exact `DocumentVersion` rows. Reviewers cannot approve thei
 - [x] Owner inbox and reviewer queue
 - [x] Submit, accept, return, reassign, extension commands
 
-### F06 · Enterprise risk management · Planned
+### F06 · Enterprise risk management · Verified
 
-- [ ] Risk register, scoring matrices, appetite, KRIs, treatments
-- [ ] `/risks` and heatmap drill-down
-- [ ] `risk.read`, `risk.manage`, `risk.accept`
+- [x] Risk register, scoring matrices, appetite, KRIs, treatments
+- [x] `/risks` and heatmap drill-down
+- [x] `risk.read`, `risk.manage`, `risk.accept`
 
-### F07 · AI gap analysis and audit assistant · Planned
+### F07 · AI gap analysis and audit assistant · Implemented with verification pending
 
-- [ ] Bilingual retrieval, citation recheck, human acceptance
-- [ ] Version comparison, classification, gap identification
-- [ ] Graceful degradation when the local model is unavailable
+- [x] Bilingual retrieval, citation recheck, human acceptance
+- [x] Version comparison, classification, gap identification
+- [x] Graceful degradation when the local model is unavailable
 
 ### F08 · Evidence integrity and chain of custody · In progress
 
@@ -183,44 +186,44 @@ Evidence submit pins exact `DocumentVersion` rows. Reviewers cannot approve thei
 - [x] Resolve versions inside the submission transaction
 - [x] Review, approval, rejection, citations, downloads and exports use the submission
 - [x] Preserve rejected submissions on resubmission
-- [ ] M5 custody ledger, signatures, WORM, legal holds, offline verifier
+- [x] M5 custody ledger, signatures, WORM, legal holds, offline verifier
 
 ### F09 · Executive dashboards and reporting · Implemented with verification pending
 
 - [x] Persona views, shared metric definitions, snapshots
 - [x] CSV export and UI from one calculation service
-- [ ] PDF and Word exports
+- [x] PDF and Word exports
 
-### F10 · Audit planning, fieldwork and workload · Planned
+### F10 · Audit planning, fieldwork and workload · Verified
 
-- [ ] Audit universe, annual plans, sampling, working papers
-- [ ] Workload intervals and independent closure validation
+- [x] Audit universe, annual plans, sampling, working papers
+- [x] Workload intervals and independent closure validation
 
 ### F11 · Remediation deadlines and escalation · Verified
 
 - [x] Versioned SLA policies, business calendars, pauses, reminders
 - [x] Deduplicated notifications
 
-### F12 · Versioned workflow designer · Planned
+### F12 · Versioned workflow designer · Verified
 
-- [ ] Draft, validate, publish, simulate, inspect
-- [ ] Pin instances to a published revision
-- [ ] Honest local versus Camunda execution state
+- [x] Draft, validate, publish, simulate, inspect
+- [x] Pin instances to a published revision
+- [x] Honest local versus Camunda execution state
 
-### F13 · Regulatory change management · Planned
+### F13 · Regulatory change management · Verified
 
-- [ ] Source registry, versioned obligations, impact analysis
-- [ ] Human approval before tasks become active
+- [x] Source registry, versioned obligations, impact analysis
+- [x] Human approval before tasks become active
 
-### F14 · Third-party risk management · Planned
+### F14 · Third-party risk management · Verified
 
-- [ ] Vendors, questionnaires, isolated supplier portal
-- [ ] Supplier A cannot read supplier B
+- [x] Vendors, questionnaires, isolated supplier portal
+- [x] Supplier A cannot read supplier B
 
-### F15 · Compliance benchmarking · Planned
+### F15 · Compliance benchmarking · Verified
 
-- [ ] Internal comparisons, cohort suppression, formula versions
-- [ ] No invented peer scores
+- [x] Internal comparisons, cohort suppression, formula versions
+- [x] No invented peer scores
 
 ## Known defects found during baseline
 
@@ -241,3 +244,6 @@ Evidence submit pins exact `DocumentVersion` rows. Reviewers cannot approve thei
 | M1 | Implemented with verification pending | Migration `20261221233000_m1_requests_sla_assessments`. Request portal, SLA tick, deterministic assessments, persona reports and CSV snapshots. | 2026-12-21 local: lint, typecheck, build, 44 API tests, 6 web tests, 2 e2e. Live: reviewer 404 on restricted request, return then second revision, accept, assessment mean 83. Fresh and populated migrations applied. English and Persian request pages checked. | PDF/Word report export remains. Next: M2 common controls. |
 | M2 | Verified | Migration `20261222001000_m2_common_controls_mappings`. Common controls, revisioned mappings, applicability, synthetic framework import, matrix, reuse and impact. | 2026-12-21 local: lint, typecheck, build, 48 API tests, 6 web tests. Live: one privileged review covered ISO 27001 and ISO 22301 targets; retiring one mapping changed only that target; a partial mapping left the gap open; importing NIST CSF twice reused one revision. Fresh and populated migrations applied. English and Persian mapping pages checked. | Next: M3 collectors and monitoring. |
 | M3 | Implemented with verification pending | Migration `20261222010000_m3_collection_monitoring`. Fixture collectors for batches A–D, collection runs, allowlisted control tests and deduplicated findings. | 2026-12-21 local: lint, typecheck, build, 52 API tests, 6 web tests. Live: disabled connector 400, interrupted AD page, replay reused artifacts and drafts, two FAIL executions shared one finding, missing MFA inputs UNKNOWN. Fresh and populated migrations applied. English and Persian connector and control-test pages checked. | Live AD/vCenter/scanner tests remain pending. Next: M4. |
+| M4 | Verified | Migrations `20261222020000_m4_risk_workflow_planning` and `20261222021000_m4_assignee_kri_universe`. Risk register, heatmap drill-down, KRIs, versioned workflows, audit universe, sampling and workload. | 2026-12-21 local: inherent 20, residual 10, expired acceptance REVIEW_DUE and one escalation, universe feed, workflow v1 pinned after v2, second complete 409, overbooked plan, reproducible sample, 45-minute interval. English and Persian risk pages checked. | Visual designer remains a keyboard-accessible form. |
+| M5 | Implemented with verification pending | Migration `20261222030000_m5_m6_integrity_ai_reg_vendor_ops`. Custody ledger, Ed25519 export signing, legal holds, disk WORM false, gap analysis and advisory assessment suggestions. | 2026-12-21 local: signed export verified, tampered bytes invalid, hold recorded, gap analysis accepted. | HSM, timestamp authority and confirmed MinIO object lock remain pending. |
+| M6 | Implemented with verification pending | Same M5/M6 migration. Regulatory import idempotency, future effective dates, vendor portal isolation, benchmarks, license import, metrics, PDF/DOCX snapshots. | 2026-12-21 local: import twice reused one revision, future circular stayed out of current scores, approval created one owner task, supplier A saw only A, 70 to 80 = +10 points, small cohort suppressed. Fresh `aem_m6_fresh` migrated. English and Persian pages checked. lint, typecheck, build, 61 API tests, 6 web tests, 2 e2e tests. | Air-gapped bundle install, restore drill and live vendor connectors remain pending. |

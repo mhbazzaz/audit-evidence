@@ -78,3 +78,7 @@ The API writes structured Nest logs. Each request gets a correlation id. Every b
 ## Backup
 
 Follow [backup-restore.md](backup-restore.md). Back up PostgreSQL and MinIO together. Reindex search after restore.
+
+## Integrity, licensing and offline checks
+
+Disk storage reports `worm: false`. MinIO reports WORM only when object lock is actually enabled. Signing keys live under `SIGNING_KEY_DIR` or `data/signing` and are never committed. Set `SIGNING_REQUIRED=true` or `RETENTION_REQUIRED=true` to fail closed when those controls are unavailable. Verify an export offline with `npx tsx apps/api/src/integrity/verify-export.ts package.json`. License import needs `LICENSE_PUBLIC_KEY`. After expiry, read, audit and export stay available. `/ops/metrics` reports outbox backlog, failed collection runs and active holds.

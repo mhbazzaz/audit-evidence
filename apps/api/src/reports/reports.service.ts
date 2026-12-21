@@ -1,8 +1,10 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
+import JSZip from 'jszip';
 import { PrismaService } from '../common/prisma.service';
 import { ComplianceService } from '../compliance/compliance.service';
 import { AuthUser } from '../auth/auth.types';
 import type { Locale } from '../common/locale';
+import { simpleDocx, simplePdf } from '../domain/pdf';
 
 @Injectable()
 export class ReportsService {
@@ -77,5 +79,41 @@ export class ReportsService {
       ['readiness', payload.readiness?.display == null ? 'N/A' : String(payload.readiness.display)],
     ];
     return rows.map((row) => row.map((cell) => `"${String(cell).replaceAll('"', '""')}"`).join(',')).join('\n');
+  }
+
+  async exportPdf(user: AuthUser, snapshotId: string) {
+    const snapshot = await this.requireSnapshot(user, snapshotId);
+    const payload = snapshot.payload as { readiness?: { covered: number; applicable: number; display: number | null }; persona?: string };
+    return simplePdf('Audit readiness report', [
+      `Persona ${payload.persona ?? snapshot.persona}`,
+      `Covered ${payload.readiness?.covered ?? 'N/A'}`,
+      `Applicable ${payload.readiness?.applicable ?? 'N/A'}`,
+      `Readiness ${payload.readiness?.display ?? 'N/A'}`,
+    ]);
+  }
+
+  async exportDocx(user: AuthUser, snapshotId: string) {
+    const snapshot = await this.requireSnapshot(user, snapshotId);
+    const payload = snapshot.payload as { readiness?: { covered: number; applicable: number; display: number | null } };
+    const zip = new JSZip();
+    zip.file('[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>');
+    zip.folder('_rels')?.file('.rels', '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>');
+    zip.folder('word')?.file(
+      'document.xml',
+      simpleDocx('Audit readiness report', [
+        `Covered ${payload.readiness?.covered ?? 'N/A'}`,
+        `Applicable ${payload.readiness?.applicable ?? 'N/A'}`,
+        `Readiness ${payload.readiness?.display ?? 'N/A'}`,
+      ]),
+    );
+    return zip.generateAsync({ type: 'nodebuffer' });
+  }
+
+  private async requireSnapshot(user: AuthUser, snapshotId: string) {
+    const snapshot = await this.prisma.reportSnapshot.findFirst({
+      where: { id: snapshotId, organizationId: user.organizationId },
+    });
+    if (!snapshot) throw new NotFoundException('Report snapshot not found');
+    return snapshot;
   }
 }

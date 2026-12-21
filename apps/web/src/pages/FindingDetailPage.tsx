@@ -44,6 +44,11 @@ export function FindingDetailPage() {
       api(`/remediations/${remediationId}`, { method: 'PATCH', body: JSON.stringify({ status: nextStatus, evidenceId }) }),
     onSuccess: refresh,
   });
+  const close = useMutation({
+    mutationFn: (evidenceId: string) => api(`/findings/${id}/close`, { method: 'POST', body: JSON.stringify({ evidenceId }) }),
+    onSuccess: refresh,
+    onError: setError,
+  });
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -111,6 +116,21 @@ export function FindingDetailPage() {
           </li>
         ))}
       </ul>
+      {canUpdate && finding.status !== 'CLOSED' ? (
+        <form className="panel mt-4 max-w-xl" onSubmit={(event) => {
+          event.preventDefault();
+          const data = new FormData(event.currentTarget);
+          close.mutate(String(data.get('evidenceId') ?? ''));
+        }}>
+          <FormField id="closeEvidence" label={t('validationEvidence')}>
+            <select id="closeEvidence" name="evidenceId" className="field" required>
+              <option value="">{t('attachEvidence')}</option>
+              {evidence.data?.items.map((row) => <option key={row.id} value={row.id}>{row.title}</option>)}
+            </select>
+          </FormField>
+          <button className="btn-primary" type="submit">{t('closeFinding')}</button>
+        </form>
+      ) : null}
       {canUpdate ? (
       <form onSubmit={onSubmit} className="panel mt-4 max-w-xl">
         <FormField id="action" label={t('action')}>

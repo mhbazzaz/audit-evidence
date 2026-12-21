@@ -174,6 +174,22 @@ model Organization {
   controlTestRules   ControlTestRule[]
   controlTestRuns    ControlTestRun[]
   controlExceptions  ControlException[]
+  risks              Risk[]
+  scoringMatrices    ScoringMatrix[]
+  workflowDefinitions WorkflowDefinition[]
+  universeItems      AuditUniverseItem[]
+  annualPlans        AnnualPlan[]
+  kriDefinitions     KriDefinition[]
+  custodyEvents      CustodyEvent[]
+  legalHolds         LegalHold[]
+  integrityExports   IntegrityExport[]
+  aiSuggestions      AiSuggestion[]
+  gapAnalyses        GapAnalysis[]
+  regulatorySources  RegulatorySource[]
+  regulatoryRevisions RegulatoryRevision[]
+  vendors            Vendor[]
+  benchmarkRuns      BenchmarkRun[]
+  licenseEntitlements LicenseEntitlement[]
 }
 
 model User {
@@ -1131,6 +1147,253 @@ model IdempotencyRecord {
   @@unique([organizationId, key])
 }
 
+model ScoringMatrix {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  name           String
+  revision       Int
+  formula        String   @default("LIKELIHOOD_X_IMPACT")
+  active         Boolean  @default(true)
+  createdAt      DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  assessments  RiskAssessment[]
+
+  @@unique([organizationId, name, revision])
+}
+
+model Risk {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  code           String
+  title          String
+  description    String?
+  ownerId        String   @db.Uuid
+  unitId         String?  @db.Uuid
+  assetId        String?  @db.Uuid
+  controlId      String?  @db.Uuid
+  status         String   @default("OPEN")
+  reviewDueAt    DateTime?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization     @relation(fields: [organizationId], references: [id])
+  assessments  RiskAssessment[]
+  treatments   RiskTreatment[]
+  acceptances  RiskAcceptance[]
+  universeItems AuditUniverseItem[]
+
+  @@unique([organizationId, code])
+  @@index([organizationId, status])
+}
+
+model RiskAssessment {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  riskId         String   @db.Uuid
+  matrixId       String   @db.Uuid
+  kind           String
+  likelihood     Int
+  impact         Int
+  score          Int
+  justification  String
+  actorId        String   @db.Uuid
+  createdAt      DateTime @default(now())
+
+  risk   Risk          @relation(fields: [riskId], references: [id], onDelete: Cascade)
+  matrix ScoringMatrix @relation(fields: [matrixId], references: [id])
+
+  @@index([riskId, kind, createdAt])
+}
+
+model RiskTreatment {
+  id             String   @id @default(uuid()) @db.Uuid
+  riskId         String   @db.Uuid
+  strategy       String
+  plan           String
+  ownerId        String   @db.Uuid
+  cost           Int?
+  dueDate        DateTime?
+  createdAt      DateTime @default(now())
+
+  risk Risk @relation(fields: [riskId], references: [id], onDelete: Cascade)
+}
+
+model RiskAcceptance {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String    @db.Uuid
+  riskId         String    @db.Uuid
+  residualScore  Int
+  appetite       Int
+  rationale      String
+  compensating   String?
+  acceptedById   String    @db.Uuid
+  expiresAt      DateTime
+  escalatedAt    DateTime?
+  createdAt      DateTime  @default(now())
+
+  risk Risk @relation(fields: [riskId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, expiresAt])
+}
+
+model WorkflowDefinition {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  code           String
+  name           String
+  engine         String   @default("local")
+  createdAt      DateTime @default(now())
+
+  organization Organization                 @relation(fields: [organizationId], references: [id])
+  revisions    WorkflowDefinitionRevision[]
+
+  @@unique([organizationId, code])
+}
+
+model WorkflowDefinitionRevision {
+  id             String   @id @default(uuid()) @db.Uuid
+  definitionId   String   @db.Uuid
+  revision       Int
+  status         String   @default("DRAFT")
+  graph          Json
+  publishedAt    DateTime?
+  createdAt      DateTime @default(now())
+
+  definition WorkflowDefinition @relation(fields: [definitionId], references: [id], onDelete: Cascade)
+  instances  DesignedWorkflowInstance[]
+
+  @@unique([definitionId, revision])
+}
+
+model DesignedWorkflowInstance {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  revisionId     String   @db.Uuid
+  businessKey    String
+  state          String
+  engine         String
+  remoteState    String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  revision WorkflowDefinitionRevision @relation(fields: [revisionId], references: [id])
+  tasks    DesignedWorkflowTask[]
+
+  @@unique([organizationId, businessKey])
+}
+
+model DesignedWorkflowTask {
+  id             String    @id @default(uuid()) @db.Uuid
+  instanceId     String    @db.Uuid
+  stepId         String
+  assigneeId     String?
+  status         String    @default("OPEN")
+  completedById  String?   @db.Uuid
+  completedAt    DateTime?
+
+  instance DesignedWorkflowInstance @relation(fields: [instanceId], references: [id], onDelete: Cascade)
+
+  @@unique([instanceId, stepId])
+}
+
+model AuditUniverseItem {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  kind           String
+  code           String
+  name           String
+  unitId         String?  @db.Uuid
+  assetId        String?  @db.Uuid
+  inherentScore  Int      @default(0)
+  riskId         String?  @db.Uuid
+  createdAt      DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  risk         Risk?        @relation(fields: [riskId], references: [id])
+
+  @@unique([organizationId, code])
+}
+
+model KriDefinition {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  code           String
+  name           String
+  unit           String
+  threshold      Int
+  createdAt      DateTime @default(now())
+
+  organization  Organization     @relation(fields: [organizationId], references: [id])
+  observations  KriObservation[]
+
+  @@unique([organizationId, code])
+}
+
+model KriObservation {
+  id         String   @id @default(uuid()) @db.Uuid
+  kriId      String   @db.Uuid
+  value      Int
+  observedAt DateTime
+  createdAt  DateTime @default(now())
+
+  kri KriDefinition @relation(fields: [kriId], references: [id], onDelete: Cascade)
+
+  @@index([kriId, observedAt])
+}
+
+model AnnualPlan {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  year           Int
+  status         String   @default("DRAFT")
+  capacityHours  Int
+  createdAt      DateTime @default(now())
+
+  organization Organization    @relation(fields: [organizationId], references: [id])
+  engagements  PlanEngagement[]
+
+  @@unique([organizationId, year])
+}
+
+model PlanEngagement {
+  id             String   @id @default(uuid()) @db.Uuid
+  planId         String   @db.Uuid
+  universeItemId String?  @db.Uuid
+  name           String
+  hours          Int
+  ownerId        String   @db.Uuid
+  startsOn       DateTime
+  endsOn         DateTime
+
+  plan AnnualPlan @relation(fields: [planId], references: [id], onDelete: Cascade)
+}
+
+model SamplePlan {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  auditId        String?  @db.Uuid
+  method         String
+  seed           String
+  population     Json
+  sampleSize     Int
+  selected       Json
+  createdAt      DateTime @default(now())
+}
+
+model WorkInterval {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String    @db.Uuid
+  auditId        String?   @db.Uuid
+  stage          String
+  eligibleIds    Json
+  actingUserId   String?   @db.Uuid
+  startedAt      DateTime
+  endedAt        DateTime?
+  elapsedMinutes Int       @default(0)
+  completion     Boolean   @default(false)
+}
+
 model ConnectorInstance {
   id                String    @id @default(uuid()) @db.Uuid
   organizationId    String    @db.Uuid
@@ -1281,4 +1544,216 @@ model ControlException {
   rule         ControlTestRule @relation(fields: [ruleId], references: [id])
 
   @@index([organizationId, ruleId, expiresAt])
+}
+
+model CustodyEvent {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  resourceType   String
+  resourceId     String   @db.Uuid
+  action         String
+  actorId        String?  @db.Uuid
+  digest         String?
+  metadata       Json?
+  createdAt      DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+
+  @@index([organizationId, resourceType, resourceId, createdAt])
+}
+
+model LegalHold {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String    @db.Uuid
+  resourceType   String
+  resourceId     String    @db.Uuid
+  reason         String
+  placedById     String    @db.Uuid
+  releasedAt     DateTime?
+  releaseReason  String?
+  releasedById   String?   @db.Uuid
+  createdAt      DateTime  @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+
+  @@index([organizationId, resourceType, resourceId])
+}
+
+model IntegrityExport {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  evidenceId     String   @db.Uuid
+  submissionId   String?  @db.Uuid
+  manifest       Json
+  digest         String
+  signature      String?
+  status         String
+  createdById    String   @db.Uuid
+  createdAt      DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+}
+
+model AiSuggestion {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String    @db.Uuid
+  kind           String
+  targetId       String    @db.Uuid
+  payload        Json
+  model          String?
+  status         String    @default("PENDING")
+  decidedById    String?   @db.Uuid
+  decidedAt      DateTime?
+  createdAt      DateTime  @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+}
+
+model GapAnalysis {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  locale         String
+  findings       Json
+  citations      Json
+  modelAvailable Boolean
+  status         String   @default("DRAFT")
+  createdById    String   @db.Uuid
+  createdAt      DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+}
+
+model RegulatorySource {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  code           String
+  name           String
+  jurisdiction   String
+  createdAt      DateTime @default(now())
+
+  organization Organization          @relation(fields: [organizationId], references: [id])
+  revisions    RegulatoryRevision[]
+
+  @@unique([organizationId, code])
+}
+
+model RegulatoryRevision {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  sourceId       String   @db.Uuid
+  title          String
+  digest         String
+  language       String
+  publishedAt    DateTime
+  effectiveAt    DateTime
+  status         String   @default("IMPORTED")
+  createdAt      DateTime @default(now())
+
+  organization Organization     @relation(fields: [organizationId], references: [id])
+  source       RegulatorySource @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+  obligations  Obligation[]
+  tasks        RegulatoryTask[]
+
+  @@unique([organizationId, sourceId, digest])
+}
+
+model Obligation {
+  id         String  @id @default(uuid()) @db.Uuid
+  revisionId String  @db.Uuid
+  code       String
+  text       String
+  ownerId    String? @db.Uuid
+  superseded Boolean @default(false)
+
+  revision RegulatoryRevision @relation(fields: [revisionId], references: [id], onDelete: Cascade)
+  tasks    RegulatoryTask[]
+
+  @@unique([revisionId, code])
+}
+
+model RegulatoryTask {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  revisionId     String   @db.Uuid
+  obligationId   String   @db.Uuid
+  ownerId        String   @db.Uuid
+  status         String   @default("OPEN")
+  createdAt      DateTime @default(now())
+
+  revision   RegulatoryRevision @relation(fields: [revisionId], references: [id], onDelete: Cascade)
+  obligation Obligation         @relation(fields: [obligationId], references: [id], onDelete: Cascade)
+
+  @@unique([obligationId, ownerId])
+}
+
+model Vendor {
+  id                    String    @id @default(uuid()) @db.Uuid
+  organizationId        String    @db.Uuid
+  code                  String
+  name                  String
+  criticality           String
+  status                String    @default("ONBOARDING")
+  certificateExpiresAt  DateTime?
+  createdAt             DateTime  @default(now())
+
+  organization Organization       @relation(fields: [organizationId], references: [id])
+  invitations  VendorInvitation[]
+  records      VendorRecord[]
+
+  @@unique([organizationId, code])
+}
+
+model VendorInvitation {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String    @db.Uuid
+  vendorId       String    @db.Uuid
+  tokenHash      String    @unique
+  expiresAt      DateTime
+  revokedAt      DateTime?
+  createdAt      DateTime  @default(now())
+
+  vendor Vendor @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+}
+
+model VendorRecord {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  vendorId       String   @db.Uuid
+  kind           String
+  title          String
+  body           String
+  internalOnly   Boolean  @default(false)
+  createdAt      DateTime @default(now())
+
+  vendor Vendor @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+}
+
+model BenchmarkRun {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  formulaVersion String
+  cohort         String
+  sampleSize     Int
+  currentValue   Float?
+  priorValue     Float?
+  deltaPoints    Float?
+  suppressed     Boolean
+  comparable     Boolean
+  notes          String
+  createdAt      DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+}
+
+model LicenseEntitlement {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  installationId String
+  payload        Json
+  signature      String
+  validUntil     DateTime
+  status         String
+  createdAt      DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id])
 }

@@ -17,3 +17,5 @@ apps/api/generated
 .hallmark
 uploads
 tmp
+data/signing
+data/objects

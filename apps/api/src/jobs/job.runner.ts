@@ -5,6 +5,8 @@ import { ProcessingService } from '../documents/processing.service';
 import { OutboxService } from '../events/outbox.service';
 import { SlaService } from '../sla/sla.service';
 import { CollectionService } from '../collection/collection.service';
+import { RisksService } from '../risks/risks.service';
+import { VendorsService } from '../vendors/vendors.service';
 import { PrismaService } from '../common/prisma.service';
 
 @Injectable()
@@ -20,6 +22,8 @@ export class JobRunner implements OnModuleInit, OnModuleDestroy {
     private readonly outbox: OutboxService,
     private readonly sla: SlaService,
     private readonly collection: CollectionService,
+    private readonly risks: RisksService,
+    private readonly vendors: VendorsService,
     private readonly prisma: PrismaService,
   ) {}
 
@@ -68,6 +72,8 @@ export class JobRunner implements OnModuleInit, OnModuleDestroy {
       for (const organization of organizations) {
         await this.sla.tick(organization.id);
         await this.collection.tick(organization.id);
+        await this.risks.tick(organization.id);
+        await this.vendors.tick(organization.id);
       }
     } catch (error) {
       this.logger.warn(`SLA tick skipped: ${String(error)}`);

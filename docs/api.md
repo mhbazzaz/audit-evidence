@@ -191,3 +191,43 @@ Only an approved full applicable mapping can inherit coverage. A partial mapping
 | POST | `/control-tests/:id/execute` | `controltest.manage` |
 
 Connectors default off. Fixture adapters cover batches A–D. Live vendor verification is pending until approved endpoints exist. Missing monitoring inputs return UNKNOWN. Two identical failures reuse one finding on the Continuous monitoring engagement.
+
+## Risk, workflows and planning
+
+| Method | Path | Permission |
+|---|---|---|
+| GET | `/risks` | `risk.read` |
+| POST | `/risks` | `risk.manage` |
+| GET | `/risks/heatmap` | `risk.read` |
+| POST | `/risks/:id/assessments` | `risk.manage` |
+| POST | `/risks/:id/acceptances` | `risk.accept` |
+| GET | `/kris` | `risk.read` |
+| GET | `/workflow-definitions` | `audit.read` |
+| POST | `/workflow-definitions/:id/instances` | `workflow.manage` |
+| POST | `/workflow-instances/:id/tasks/:stepId/complete` | `audit.read` |
+| GET | `/audit-universe` | `audit.read` |
+| POST | `/annual-plans/:id/engagements` | `audit.plan` |
+| POST | `/samples` | `audit.plan` |
+| POST | `/findings/:id/close` | `audit.update` |
+
+Inherent 4 × 5 scores 20. Residual 2 × 5 scores 10. An expired acceptance reopens review, writes one escalation and adds the residual score to the audit universe. Workflow instances stay pinned to the published revision that started them.
+
+## Integrity, AI, regulatory change, vendors and operations
+
+| Method | Path | Permission |
+|---|---|---|
+| POST | `/integrity/exports` | `integrity.manage` |
+| GET | `/integrity/exports/:id/verify` | `integrity.read` |
+| POST | `/integrity/holds` | `integrity.manage` |
+| POST | `/ai/gap-analyses` | `ai.use` |
+| POST | `/evidence/:id/assessments/suggest` | `ai.use` |
+| POST | `/regulatory-changes/import` | `regulatory.manage` |
+| POST | `/regulatory-changes/:id/approve` | `regulatory.manage` |
+| GET | `/vendors` | `vendor.read` |
+| GET | `/supplier/portal` | supplier invitation token |
+| POST | `/benchmarks` | `benchmark.read` |
+| GET | `/ops/metrics` | `ops.read` |
+| GET | `/reports/snapshots/:id/export.pdf` | `report.generate` |
+| GET | `/reports/snapshots/:id/export.docx` | `report.generate` |
+
+Disk storage never reports WORM. A held item is excluded from purge. Supplier A cannot read supplier B. Benchmark movement from 70 to 80 is +10 percentage points.

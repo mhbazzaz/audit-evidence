@@ -30,6 +30,8 @@ import { RequestDetailPage } from './pages/RequestDetailPage';
 import { CommonControlsPage } from './pages/CommonControlsPage';
 import { CommonControlDetailPage } from './pages/CommonControlDetailPage';
 import { FrameworkMappingsPage } from './pages/FrameworkMappingsPage';
+import { ConnectorsPage } from './pages/ConnectorsPage';
+import { ControlTestsPage } from './pages/ControlTestsPage';
 
 function RequireAuth({ children }: { children: ReactNode }) {
   if (!getToken()) return <Navigate to="/login" replace />;
@@ -74,6 +76,8 @@ export default function App() {
         <Route path="common-controls" element={<RequireAccess><CommonControlsPage /></RequireAccess>} />
         <Route path="common-controls/:id" element={<RequireAccess><CommonControlDetailPage /></RequireAccess>} />
         <Route path="framework-mappings" element={<RequireAccess><FrameworkMappingsPage /></RequireAccess>} />
+        <Route path="connectors" element={<RequireAccess><ConnectorsPage /></RequireAccess>} />
+        <Route path="control-tests" element={<RequireAccess><ControlTestsPage /></RequireAccess>} />
         <Route path="documents" element={<RequireAccess><DocumentsPage /></RequireAccess>} />
         <Route path="documents/:id" element={<RequireAccess><DocumentDetailPage /></RequireAccess>} />
         <Route path="evidence" element={<RequireAccess><EvidencePage /></RequireAccess>} />

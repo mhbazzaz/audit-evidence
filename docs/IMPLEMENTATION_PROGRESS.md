@@ -55,7 +55,9 @@ Evidence submit pins exact `DocumentVersion` rows. Reviewers cannot approve thei
 | Jalali calendar and bilingual date policy | Verified. Persian input uses Jalali. English uses Gregorian |
 | F05 request portal, F11 SLA, F02 deterministic assessments, F09 persona reports | Implemented. PDF and Word exports remain |
 | F03 common controls and mappings | Verified |
-| F01, F04, F06, F07, F10, F12–F15 | Planned |
+| F01 collection | Fixture adapters verified. Live vendor tests pending |
+| F04 monitoring | Verified |
+| F06, F07, F10, F12–F15 | Planned |
 | F08 custody ledger, signing, WORM, legal hold | Planned for M5 |
 | OpenAPI examples per route | Partial. Swagger is mounted. Controllers lack DTO classes |
 | Separation of duties on approval | Verified |
@@ -96,9 +98,9 @@ Evidence submit pins exact `DocumentVersion` rows. Reviewers cannot approve thei
 
 ## M3 — Collection and continuous monitoring
 
-- [ ] F01 Collector service and first connectors
-- [ ] F04 Continuous control monitoring rules
-- [ ] Remaining F01 connectors in batches A–D
+- [x] F01 Collector service and first connectors
+- [x] F04 Continuous control monitoring rules
+- [x] Remaining F01 connectors in batches A–D
 
 **M3 exit** — A scheduled collection produces a reproducible evaluation and one tracked failure.
 
@@ -129,12 +131,13 @@ Evidence submit pins exact `DocumentVersion` rows. Reviewers cannot approve thei
 
 ## Feature checklist
 
-### F01 · Automated evidence collection · Planned
+### F01 · Automated evidence collection · Implemented with verification pending
 
-- [ ] Connector, collector, schedule, run and artifact models
-- [ ] Read-only adapter contract and network-bounded collectors
-- [ ] `/connectors` and `/collection-runs`
-- [ ] Batches A–D adapters, fixtures, contract tests, live tests recorded separately
+- [x] Connector, collector, schedule, run and artifact models
+- [x] Read-only adapter contract and network-bounded collectors
+- [x] `/connectors` and `/collection-runs`
+- [x] Batches A–D adapters, fixtures, contract tests
+- [ ] Live vendor tests for AD, vCenter, scanners and other production endpoints
 
 ### F02 · Evidence quality and sufficiency · In progress
 
@@ -149,11 +152,11 @@ Evidence submit pins exact `DocumentVersion` rows. Reviewers cannot approve thei
 - [x] Applicability, partial mappings, framework import
 - [x] Mapping matrix, reuse view, revision impact report
 
-### F04 · Continuous control monitoring · Planned
+### F04 · Continuous control monitoring · Verified
 
-- [ ] Revisioned rules, schedules, runs, observations, exceptions
-- [ ] PASS / FAIL / UNKNOWN / ERROR / NOT_APPLICABLE
-- [ ] Deduplicated findings and `/control-tests`
+- [x] Revisioned rules, schedules, runs, observations, exceptions
+- [x] PASS / FAIL / UNKNOWN / ERROR / NOT_APPLICABLE
+- [x] Deduplicated findings and `/control-tests`
 
 ### F05 · Evidence request portal · Verified
 
@@ -237,3 +240,4 @@ Evidence submit pins exact `DocumentVersion` rows. Reviewers cannot approve thei
 | M0 remaining | Verified | Migration `20261221220000_m0_scopes_sod_outbox`. Units, membership, delegated scope, assets, classification, SoD substitutes, outbox, idempotency, Jalali dates. | 2026-12-21 local: lint, typecheck, build, 40 API tests including live F08 with reviewer approval and admin self-approve 403, 6 web tests, 2 e2e tests. Fresh DB with pgvector and populated DB migrated. English organization page and Persian Jalali dates checked in the browser. | Next: M1 F05 request portal. |
 | M1 | Implemented with verification pending | Migration `20261221233000_m1_requests_sla_assessments`. Request portal, SLA tick, deterministic assessments, persona reports and CSV snapshots. | 2026-12-21 local: lint, typecheck, build, 44 API tests, 6 web tests, 2 e2e. Live: reviewer 404 on restricted request, return then second revision, accept, assessment mean 83. Fresh and populated migrations applied. English and Persian request pages checked. | PDF/Word report export remains. Next: M2 common controls. |
 | M2 | Verified | Migration `20261222001000_m2_common_controls_mappings`. Common controls, revisioned mappings, applicability, synthetic framework import, matrix, reuse and impact. | 2026-12-21 local: lint, typecheck, build, 48 API tests, 6 web tests. Live: one privileged review covered ISO 27001 and ISO 22301 targets; retiring one mapping changed only that target; a partial mapping left the gap open; importing NIST CSF twice reused one revision. Fresh and populated migrations applied. English and Persian mapping pages checked. | Next: M3 collectors and monitoring. |
+| M3 | Implemented with verification pending | Migration `20261222010000_m3_collection_monitoring`. Fixture collectors for batches A–D, collection runs, allowlisted control tests and deduplicated findings. | 2026-12-21 local: lint, typecheck, build, 52 API tests, 6 web tests. Live: disabled connector 400, interrupted AD page, replay reused artifacts and drafts, two FAIL executions shared one finding, missing MFA inputs UNKNOWN. Fresh and populated migrations applied. English and Persian connector and control-test pages checked. | Live AD/vCenter/scanner tests remain pending. Next: M4. |

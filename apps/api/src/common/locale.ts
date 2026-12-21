@@ -105,6 +105,23 @@ const FA_MESSAGES: Record<string, string> = {
   'Framework import requires code, version, name and provenance': 'ورود چارچوب به کد، نسخه، نام و منشأ نیاز دارد',
   'Framework import requires at least one requirement': 'ورود چارچوب حداقل به یک الزام نیاز دارد',
   'Framework provenance must identify authorized or synthetic source material': 'منشأ چارچوب باید منبع مجاز یا مصنوعی را مشخص کند',
+  'Unknown adapter': 'مبدل ناشناخته است',
+  'Connector name is required': 'نام اتصال‌دهنده الزامی است',
+  'Connector not found': 'اتصال‌دهنده پیدا نشد',
+  'Connector is disabled': 'اتصال‌دهنده غیرفعال است',
+  'Connector is disconnected': 'اتصال‌دهنده قطع شده است',
+  'A credential reference is required': 'مرجع اعتبارنامه الزامی است',
+  'At least one permitted destination is required': 'حداقل یک مقصد مجاز الزامی است',
+  'Only fixture or HTTPS destinations are allowed': 'فقط مقصد نمونه یا HTTPS مجاز است',
+  'Interval hours must be a positive integer': 'فاصله ساعت باید عدد صحیح مثبت باشد',
+  'Collector name and fingerprint are required': 'نام و اثرانگشت جمع‌آورنده الزامی است',
+  'Collector not found': 'جمع‌آورنده پیدا نشد',
+  'Collection run not found': 'اجرای جمع‌آوری پیدا نشد',
+  'Evaluator is not allowlisted': 'ارزیاب در فهرست مجاز نیست',
+  'Rule code and title are required': 'کد و عنوان قاعده الزامی است',
+  'Control test rule not found': 'قاعده آزمون کنترل پیدا نشد',
+  'An exception rationale is required': 'دلیل استثنا الزامی است',
+  'Monitoring engagement required': 'ممیزی پایش مستمر لازم است',
 };
 
 export const FORMULA_EN =

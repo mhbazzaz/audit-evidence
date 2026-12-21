@@ -4,6 +4,7 @@ import IORedis from 'ioredis';
 import { ProcessingService } from '../documents/processing.service';
 import { OutboxService } from '../events/outbox.service';
 import { SlaService } from '../sla/sla.service';
+import { CollectionService } from '../collection/collection.service';
 import { PrismaService } from '../common/prisma.service';
 
 @Injectable()
@@ -18,6 +19,7 @@ export class JobRunner implements OnModuleInit, OnModuleDestroy {
     private readonly processing: ProcessingService,
     private readonly outbox: OutboxService,
     private readonly sla: SlaService,
+    private readonly collection: CollectionService,
     private readonly prisma: PrismaService,
   ) {}
 
@@ -63,7 +65,10 @@ export class JobRunner implements OnModuleInit, OnModuleDestroy {
   private async tickSla() {
     try {
       const organizations = await this.prisma.organization.findMany({ select: { id: true } });
-      for (const organization of organizations) await this.sla.tick(organization.id);
+      for (const organization of organizations) {
+        await this.sla.tick(organization.id);
+        await this.collection.tick(organization.id);
+      }
     } catch (error) {
       this.logger.warn(`SLA tick skipped: ${String(error)}`);
     }

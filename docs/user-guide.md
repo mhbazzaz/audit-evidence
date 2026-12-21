@@ -19,6 +19,8 @@ Administrators maintain standards, requirements, and controls. Other roles can r
 
 Common controls sit above frameworks. Attach approved evidence to a common control, then map it to controls in one or more standards. Only an approved full mapping inherits coverage. A partial mapping stays visible and does not close a gap. Framework mappings shows native coverage, inherited coverage, reuse, and synthetic framework imports with provenance.
 
+Connectors lists fixture adapters for directory, source control, infrastructure, monitoring, scanners, network, backup, tickets, databases, and Microsoft 365. New connectors stay disabled until an administrator enables them. A collection run stores source artifacts and draft evidence. Control tests run allowlisted rules. Missing inputs show Unknown. A confirmed failure opens one finding on the Continuous monitoring engagement.
+
 ## Documents
 
 Users with `document.manage` upload a titled file. The API stores the bytes and starts text extraction. Later versions can be added on the document page. Anyone with `document.read` can download a version.

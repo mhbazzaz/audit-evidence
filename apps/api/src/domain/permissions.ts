@@ -16,6 +16,11 @@ export const PERMISSIONS = [
   'admin.manage',
   'search.read',
   'ai.use',
+  'connector.manage',
+  'collection.run',
+  'collection.read',
+  'controltest.manage',
+  'controltest.read',
 ] as const;
 
 export type PermissionCode = (typeof PERMISSIONS)[number];
@@ -34,6 +39,11 @@ export const ROLE_PERMISSIONS: Record<string, PermissionCode[]> = {
     'report.generate',
     'search.read',
     'ai.use',
+    'connector.manage',
+    'collection.run',
+    'collection.read',
+    'controltest.manage',
+    'controltest.read',
   ],
   Reviewer: [
     'evidence.read',
@@ -44,6 +54,8 @@ export const ROLE_PERMISSIONS: Record<string, PermissionCode[]> = {
     'document.read',
     'search.read',
     'ai.use',
+    'collection.read',
+    'controltest.read',
   ],
   'Evidence Owner': [
     'evidence.read',
@@ -57,7 +69,7 @@ export const ROLE_PERMISSIONS: Record<string, PermissionCode[]> = {
     'search.read',
     'ai.use',
   ],
-  Viewer: ['evidence.read', 'audit.read', 'control.read', 'document.read', 'search.read'],
+  Viewer: ['evidence.read', 'audit.read', 'control.read', 'document.read', 'search.read', 'collection.read', 'controltest.read'],
 };
 
 export function hasPermission(granted: string[], required: string | string[]): boolean {

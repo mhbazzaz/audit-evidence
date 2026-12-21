@@ -15,7 +15,12 @@ export type PermissionCode =
   | 'report.generate'
   | 'admin.manage'
   | 'search.read'
-  | 'ai.use';
+  | 'ai.use'
+  | 'connector.manage'
+  | 'collection.run'
+  | 'collection.read'
+  | 'controltest.manage'
+  | 'controltest.read';
 
 export type Me = {
   id: string;
@@ -34,6 +39,8 @@ export const PAGE_PERMISSION: Record<string, PermissionCode> = {
   '/controls': 'control.read',
   '/common-controls': 'control.read',
   '/framework-mappings': 'control.read',
+  '/connectors': 'collection.read',
+  '/control-tests': 'controltest.read',
   '/standards': 'control.read',
   '/compliance': 'control.read',
   '/findings': 'audit.read',

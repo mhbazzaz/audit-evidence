@@ -173,3 +173,21 @@ Restricted requests return 404 to anyone except the owner and audit managers. Ov
 | POST | `/framework-imports/:id/activate` | `control.manage` |
 
 Only an approved full applicable mapping can inherit coverage. A partial mapping leaves the gap open. Retiring one mapping changes only that target. Framework fixtures are synthetic and do not include licensed official text. Importing the same fixture twice returns the existing revision.
+
+## Connectors and control tests
+
+| Method | Path | Permission |
+|---|---|---|
+| GET | `/connectors/catalog` | `collection.read` |
+| GET | `/connectors` | `collection.read` |
+| POST | `/connectors` | `connector.manage` |
+| POST | `/connectors/:id/test` | `connector.manage` |
+| POST | `/connectors/:id/enable` | `connector.manage` |
+| POST | `/connectors/:id/runs` | `collection.run` |
+| GET | `/collection-runs` | `collection.read` |
+| GET | `/control-tests` | `controltest.read` |
+| POST | `/control-tests` | `controltest.manage` |
+| POST | `/control-tests/:id/simulate` | `controltest.read` |
+| POST | `/control-tests/:id/execute` | `controltest.manage` |
+
+Connectors default off. Fixture adapters cover batches A–D. Live vendor verification is pending until approved endpoints exist. Missing monitoring inputs return UNKNOWN. Two identical failures reuse one finding on the Continuous monitoring engagement.

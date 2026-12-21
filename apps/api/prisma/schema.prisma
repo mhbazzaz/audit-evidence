@@ -115,6 +115,23 @@ enum FrameworkImportStatus {
   RETIRED
 }
 
+enum CollectionRunStatus {
+  QUEUED
+  RUNNING
+  SUCCEEDED
+  FAILED
+  CANCELLED
+  INTERRUPTED
+}
+
+enum ControlTestResult {
+  PASS
+  FAIL
+  UNKNOWN
+  ERROR
+  NOT_APPLICABLE
+}
+
 model Organization {
   id              String   @id @default(uuid()) @db.Uuid
   name            String
@@ -151,6 +168,12 @@ model Organization {
   frameworkMappings  FrameworkMapping[]
   applicabilityRecords ApplicabilityRecord[]
   frameworkImports   FrameworkImport[]
+  connectors         ConnectorInstance[]
+  collectors         Collector[]
+  collectionRuns     CollectionRun[]
+  controlTestRules   ControlTestRule[]
+  controlTestRuns    ControlTestRun[]
+  controlExceptions  ControlException[]
 }
 
 model User {
@@ -609,7 +632,11 @@ model Finding {
   evidence     Evidence?     @relation(fields: [evidenceId], references: [id])
   owner        User          @relation("FindingOwner", fields: [ownerId], references: [id])
   remediations Remediation[]
+  ruleId       String?       @db.Uuid
+  monitoringKey String?
+  assetKey     String?
 
+  @@unique([organizationId, monitoringKey])
   @@index([organizationId, status])
 }
 
@@ -1102,4 +1129,156 @@ model IdempotencyRecord {
   organization Organization @relation(fields: [organizationId], references: [id])
 
   @@unique([organizationId, key])
+}
+
+model ConnectorInstance {
+  id                String    @id @default(uuid()) @db.Uuid
+  organizationId    String    @db.Uuid
+  adapterCode       String
+  name              String
+  ownerId           String    @db.Uuid
+  credentialRef     String
+  destinations      Json
+  timezone          String    @default("Asia/Tehran")
+  enabled           Boolean   @default(false)
+  fixtureMode       Boolean   @default(true)
+  configRevision    Int       @default(1)
+  cursor            String?
+  lastSuccessAt     DateTime?
+  freshnessDeadline DateTime?
+  lastError         String?
+  disconnectedAt    DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  organization Organization         @relation(fields: [organizationId], references: [id])
+  schedules    CollectionSchedule[]
+  runs         CollectionRun[]
+  artifacts    CollectionArtifact[]
+
+  @@unique([organizationId, name])
+  @@index([organizationId, adapterCode])
+}
+
+model Collector {
+  id               String    @id @default(uuid()) @db.Uuid
+  organizationId   String    @db.Uuid
+  name             String
+  fingerprint      String
+  enrolledAt       DateTime  @default(now())
+  revokedAt        DateTime?
+  lastSeenAt       DateTime?
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+
+  @@unique([organizationId, name])
+}
+
+model CollectionSchedule {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  connectorId    String   @db.Uuid
+  intervalHours  Int      @default(24)
+  enabled        Boolean  @default(false)
+  nextRunAt      DateTime?
+  createdAt      DateTime @default(now())
+
+  connector ConnectorInstance @relation(fields: [connectorId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, enabled, nextRunAt])
+}
+
+model CollectionRun {
+  id             String              @id @default(uuid()) @db.Uuid
+  organizationId String              @db.Uuid
+  connectorId    String              @db.Uuid
+  status         CollectionRunStatus @default(QUEUED)
+  cursorBefore   String?
+  cursorAfter    String?
+  pages          Int                 @default(0)
+  error          String?
+  replayOfId     String?             @db.Uuid
+  startedAt      DateTime            @default(now())
+  finishedAt     DateTime?
+
+  organization Organization         @relation(fields: [organizationId], references: [id])
+  connector    ConnectorInstance    @relation(fields: [connectorId], references: [id])
+  artifacts    CollectionArtifact[]
+
+  @@index([organizationId, startedAt])
+}
+
+model CollectionArtifact {
+  id              String   @id @default(uuid()) @db.Uuid
+  organizationId  String   @db.Uuid
+  connectorId     String   @db.Uuid
+  runId           String   @db.Uuid
+  source          String
+  sourceRevision  String
+  sourceTimestamp DateTime
+  collectedAt     DateTime @default(now())
+  checksum        String
+  adapterVersion  String
+  payload         Json
+  evidenceId      String?  @db.Uuid
+  reusedBytes     Boolean  @default(false)
+
+  connector ConnectorInstance @relation(fields: [connectorId], references: [id])
+  run       CollectionRun     @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, connectorId, source, sourceRevision])
+  @@index([runId])
+}
+
+model ControlTestRule {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  code           String
+  title          String
+  revision       Int      @default(1)
+  evaluator      String
+  frequency      String
+  controlId      String?  @db.Uuid
+  adapterCode    String?
+  active         Boolean  @default(true)
+  createdAt      DateTime @default(now())
+
+  organization Organization      @relation(fields: [organizationId], references: [id])
+  runs         ControlTestRun[]
+  exceptions   ControlException[]
+
+  @@unique([organizationId, code, revision])
+}
+
+model ControlTestRun {
+  id             String            @id @default(uuid()) @db.Uuid
+  organizationId String            @db.Uuid
+  ruleId         String            @db.Uuid
+  ruleRevision   Int
+  result         ControlTestResult
+  inputs         Json
+  denominator    Int
+  reason         String
+  executedAt     DateTime          @default(now())
+  findingId      String?           @db.Uuid
+
+  organization Organization    @relation(fields: [organizationId], references: [id])
+  rule         ControlTestRule @relation(fields: [ruleId], references: [id])
+
+  @@index([organizationId, ruleId, executedAt])
+}
+
+model ControlException {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String    @db.Uuid
+  ruleId         String    @db.Uuid
+  ownerId        String    @db.Uuid
+  rationale      String
+  expiresAt      DateTime
+  createdAt      DateTime  @default(now())
+
+  organization Organization    @relation(fields: [organizationId], references: [id])
+  rule         ControlTestRule @relation(fields: [ruleId], references: [id])
+
+  @@index([organizationId, ruleId, expiresAt])
 }

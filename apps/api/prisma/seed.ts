@@ -341,6 +341,24 @@ async function main() {
   );
   await pinSeedSubmission(scanEvidence.id, 'UNDER_REVIEW');
 
+  const existingMonitoring = await prisma.audit.findFirst({
+    where: { organizationId: organization.id, name: 'Continuous monitoring' },
+  });
+  if (!existingMonitoring) {
+    await prisma.audit.create({
+      data: {
+        organizationId: organization.id,
+        name: 'Continuous monitoring',
+        scope: 'Authorized engagement for automated control-test findings.',
+        ownerId: userIds['Audit Manager'],
+        unitId: root.id,
+        status: 'IN_PROGRESS',
+        startsOn: new Date('2026-01-01'),
+        endsOn: new Date('2027-12-31'),
+      },
+    });
+  }
+
   const existingAudit = await prisma.audit.findFirst({
     where: { organizationId: organization.id, name: '2026 ISO 27001 surveillance audit' },
   });

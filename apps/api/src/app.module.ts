@@ -42,6 +42,8 @@ import { SlaService } from './sla/sla.service';
 import { AssessmentsService } from './assessments/assessments.service';
 import { ReportsService } from './reports/reports.service';
 import { MappingsService } from './mappings/mappings.service';
+import { CollectionService } from './collection/collection.service';
+import { MonitoringService } from './monitoring/monitoring.service';
 
 @Module({
   imports: [
@@ -75,6 +77,8 @@ import { MappingsService } from './mappings/mappings.service';
     AssessmentsService,
     ReportsService,
     MappingsService,
+    CollectionService,
+    MonitoringService,
     OllamaProvider,
     LocalWorkflowEngine,
     CamundaWorkflowEngine,

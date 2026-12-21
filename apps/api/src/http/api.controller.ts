@@ -37,6 +37,8 @@ import { ReportsService } from '../reports/reports.service';
 import { MappingsService } from '../mappings/mappings.service';
 import { ApplicabilityDecision, MappingStrength } from '@prisma/client';
 import type { FrameworkFixture } from '../domain/framework-fixtures';
+import { CollectionService } from '../collection/collection.service';
+import { MonitoringService } from '../monitoring/monitoring.service';
 import { AuditStatus, FindingSeverity, RemediationStatus, RequestStatus } from '@prisma/client';
 import { parsePage, pageResult } from '../common/pagination';
 import { localeFromRequest, type Locale } from '../common/locale';
@@ -63,6 +65,8 @@ export class ApiController {
     private readonly assessments: AssessmentsService,
     private readonly reports: ReportsService,
     private readonly mappings: MappingsService,
+    private readonly collection: CollectionService,
+    private readonly monitoring: MonitoringService,
   ) {}
 
   @Get('auth/me')
@@ -895,5 +899,149 @@ export class ApiController {
   @RequirePermissions('control.manage')
   retireImport(@CurrentUser() user: AuthUser, @Param('id') id: string) {
     return this.mappings.retireImport(user, id);
+  }
+
+  @Get('connectors/catalog')
+  @RequirePermissions('collection.read')
+  connectorCatalog() {
+    return this.collection.catalog();
+  }
+
+  @Get('connectors')
+  @RequirePermissions('collection.read')
+  connectors(@CurrentUser() user: AuthUser, @Query() query: { page?: string; pageSize?: string }) {
+    return this.collection.listConnectors(user.organizationId, query);
+  }
+
+  @Post('connectors')
+  @RequirePermissions('connector.manage')
+  createConnector(
+    @CurrentUser() user: AuthUser,
+    @Body() body: { adapterCode: string; name: string; credentialRef: string; destinations: string[]; fixtureMode?: boolean },
+  ) {
+    return this.collection.createConnector(user, body);
+  }
+
+  @Post('connectors/:id/test')
+  @RequirePermissions('connector.manage')
+  testConnector(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.collection.testConnector(user, id);
+  }
+
+  @Post('connectors/:id/enable')
+  @RequirePermissions('connector.manage')
+  enableConnector(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.collection.setEnabled(user, id, true);
+  }
+
+  @Post('connectors/:id/disable')
+  @RequirePermissions('connector.manage')
+  disableConnector(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.collection.setEnabled(user, id, false);
+  }
+
+  @Post('connectors/:id/rotate')
+  @RequirePermissions('connector.manage')
+  rotateConnector(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() body: { credentialRef: string }) {
+    return this.collection.rotateCredential(user, id, body.credentialRef);
+  }
+
+  @Post('connectors/:id/schedule')
+  @RequirePermissions('connector.manage')
+  scheduleConnector(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() body: { intervalHours: number }) {
+    return this.collection.schedule(user, id, body.intervalHours);
+  }
+
+  @Post('connectors/:id/runs')
+  @RequirePermissions('collection.run')
+  runConnector(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Body() body: { interruptAfterPage?: number; replayOfId?: string },
+  ) {
+    return this.collection.run(user, id, body);
+  }
+
+  @Get('collection-runs')
+  @RequirePermissions('collection.read')
+  collectionRuns(@CurrentUser() user: AuthUser, @Query() query: { page?: string; pageSize?: string; connectorId?: string }) {
+    return this.collection.listRuns(user.organizationId, query);
+  }
+
+  @Get('collection-runs/:id')
+  @RequirePermissions('collection.read')
+  collectionRun(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.collection.getRun(user.organizationId, id);
+  }
+
+  @Post('collection-runs/:id/cancel')
+  @RequirePermissions('collection.run')
+  cancelRun(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.collection.cancel(user, id);
+  }
+
+  @Get('collectors')
+  @RequirePermissions('collection.read')
+  collectors(@CurrentUser() user: AuthUser) {
+    return this.collection.listCollectors(user.organizationId);
+  }
+
+  @Post('collectors')
+  @RequirePermissions('connector.manage')
+  enrollCollector(@CurrentUser() user: AuthUser, @Body() body: { name: string; fingerprint: string }) {
+    return this.collection.enrollCollector(user, body);
+  }
+
+  @Post('collectors/:id/revoke')
+  @RequirePermissions('connector.manage')
+  revokeCollector(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.collection.revokeCollector(user, id);
+  }
+
+  @Get('control-tests')
+  @RequirePermissions('controltest.read')
+  controlTests(@CurrentUser() user: AuthUser, @Query() query: { page?: string; pageSize?: string }) {
+    return this.monitoring.listRules(user.organizationId, query);
+  }
+
+  @Post('control-tests')
+  @RequirePermissions('controltest.manage')
+  createControlTest(
+    @CurrentUser() user: AuthUser,
+    @Body() body: { code: string; title: string; evaluator: string; frequency: string; controlId?: string; adapterCode?: string },
+  ) {
+    return this.monitoring.createRule(user, body);
+  }
+
+  @Post('control-tests/:id/simulate')
+  @RequirePermissions('controltest.read')
+  simulateControlTest(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.monitoring.simulate(user, id);
+  }
+
+  @Post('control-tests/:id/execute')
+  @RequirePermissions('controltest.manage')
+  executeControlTest(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.monitoring.execute(user, id);
+  }
+
+  @Get('control-tests/:id/runs')
+  @RequirePermissions('controltest.read')
+  controlTestHistory(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Query() query: { page?: string; pageSize?: string },
+  ) {
+    return this.monitoring.history(user.organizationId, id, query);
+  }
+
+  @Post('control-tests/:id/exceptions')
+  @RequirePermissions('controltest.manage')
+  controlTestException(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Body() body: { rationale: string; expiresAt: string },
+  ) {
+    return this.monitoring.addException(user, id, body);
   }
 }

@@ -46,6 +46,8 @@ export function Shell() {
     ['/standards', t('standards'), IconStandards],
     ['/compliance', t('compliance'), IconCompliance],
     ['/findings', t('findings'), IconFindings],
+    ['/connectors', t('connectors'), IconAdmin],
+    ['/control-tests', t('controlTests'), IconCompliance],
     ['/assistant', t('assistant'), IconAssistant],
     ['/reports', t('reports'), IconReports],
     ['/organization', t('organization'), IconAdmin],
@@ -53,8 +55,8 @@ export function Shell() {
   ] as const;
   const groups = [
     { label: t('workspaceGroup'), items: nav.slice(0, 5) },
-    { label: t('governanceGroup'), items: nav.slice(5, 11) },
-    { label: t('toolsGroup'), items: nav.slice(11) },
+    { label: t('governanceGroup'), items: nav.slice(5, 13) },
+    { label: t('toolsGroup'), items: nav.slice(13) },
   ];
   const displayName = access.me.data?.displayName ?? t('signedIn');
 

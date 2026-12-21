@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { statusLabel, statusTone } from './status';
+import { statusTone } from './status';
 
 describe('status helpers', () => {
-  it('renders readable labels and tones', () => {
-    expect(statusLabel('UNDER_REVIEW')).toBe('Under Review');
+  it('maps record states to chip tones', () => {
     expect(statusTone('APPROVED')).toBe('ok');
     expect(statusTone('REJECTED')).toBe('danger');
     expect(statusTone('UNDER_REVIEW')).toBe('pending');

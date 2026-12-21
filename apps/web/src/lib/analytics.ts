@@ -25,14 +25,6 @@ export interface Analytics {
   expiringSoon: Array<{ id: string; title: string; validUntil: string | null }>;
 }
 
-export function labelize(value: string) {
-  return value
-    .toLowerCase()
-    .split('_')
-    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-    .join(' ');
-}
-
 export function sentenceCase(value: string) {
   if (!value) return value;
   if (!/^[A-Za-z]/.test(value)) return value;

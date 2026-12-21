@@ -105,8 +105,12 @@ Docker Compose runs the full stack locally. Production uses the same images with
 
 ## Related documents
 
+- [README.md](README.md)
+- [how-it-works.md](how-it-works.md)
+- [keycloak.md](keycloak.md)
+- [zeebe.md](zeebe.md)
 - [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md)
 - [DECISIONS.md](DECISIONS.md)
-- [docs/domain-model.md](docs/domain-model.md)
-- [docs/deployment.md](docs/deployment.md)
-- [docs/backup-restore.md](docs/backup-restore.md)
+- [domain-model.md](domain-model.md)
+- [deployment.md](deployment.md)
+- [backup-restore.md](backup-restore.md)

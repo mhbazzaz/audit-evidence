@@ -1,0 +1,106 @@
+# API
+
+Base URL: `http://localhost:3000/api/v1`  
+OpenAPI UI: `http://localhost:3000/api/docs`
+
+Send `Authorization: Bearer <access token>` on every route except `/health` and `/ready`.
+
+Optional language headers:
+
+- `Accept-Language: en` or `fa`
+- `X-Language: en` or `fa`
+
+List routes accept `page` and `pageSize`. Default `pageSize` is 25, maximum 100. The web app requests 10. The response is `{ items, total, page, pageSize, pageCount }`.
+
+Errors use `{ error: { message } }`.
+
+## Auth
+
+| Method | Path | Permission |
+|---|---|---|
+| GET | `/auth/me` | signed in |
+
+## Catalog
+
+| Method | Path | Permission |
+|---|---|---|
+| GET | `/standards` | `control.read` |
+| GET | `/standards/:id` | `control.read` |
+| POST | `/standards` | `control.manage` |
+| POST | `/standards/:id/requirements` | `control.manage` |
+| GET | `/controls` | `control.read` |
+| GET | `/controls/:id` | `control.read` |
+| POST | `/controls` | `control.manage` |
+
+## Documents
+
+| Method | Path | Permission |
+|---|---|---|
+| GET | `/documents` | `document.read` |
+| GET | `/documents/:id` | `document.read` |
+| POST | `/documents` | `document.manage` |
+| POST | `/documents/:id/versions` | `document.manage` |
+| GET | `/documents/:id/download` | `document.read` |
+
+Uploads are `multipart/form-data` with field `file` and, on create, `title`.
+
+## Evidence
+
+| Method | Path | Permission |
+|---|---|---|
+| GET | `/evidence` | `evidence.read` |
+| GET | `/evidence/:id` | `evidence.read` |
+| POST | `/evidence` | `evidence.create` |
+| PATCH | `/evidence/:id` | `evidence.update` |
+| POST | `/evidence/:id/controls` | `evidence.update` |
+| POST | `/evidence/:id/documents` | `evidence.update` |
+| POST | `/evidence/:id/submit` | `evidence.submit` |
+| POST | `/evidence/:id/approve` | `evidence.approve` |
+| POST | `/evidence/:id/reject` | `evidence.reject` |
+
+## Audits and findings
+
+| Method | Path | Permission |
+|---|---|---|
+| GET | `/audits` | `audit.read` |
+| GET | `/audits/:id` | `audit.read` |
+| POST | `/audits` | `audit.create` |
+| PATCH | `/audits/:id` | `audit.update` |
+| POST | `/audits/:id/requests` | `audit.update` |
+| PATCH | `/audit-requests/:id` | `audit.update` |
+| POST | `/audit-requests/:id/comments` | `audit.update` |
+| POST | `/audits/:id/findings` | `audit.update` |
+| GET | `/findings` | `audit.read` |
+| GET | `/findings/:id` | `audit.read` |
+| POST | `/findings/:id/remediations` | `audit.update` |
+| PATCH | `/remediations/:id` | `audit.update` |
+
+## Search, assistant, reports
+
+| Method | Path | Permission |
+|---|---|---|
+| GET | `/search` | `search.read` |
+| POST | `/ai/ask` | `ai.use` |
+| POST | `/ai/controls/:id/analyze` | `ai.use` |
+| GET | `/compliance/dashboard` | `control.read` |
+| GET | `/reports/readiness` | `report.generate` |
+| GET | `/reports/analytics` | `report.generate` |
+
+## Notifications and administration
+
+| Method | Path | Permission |
+|---|---|---|
+| GET | `/notifications` | signed in |
+| POST | `/notifications/:id/read` | signed in |
+| GET | `/admin/users` | `admin.manage` |
+| GET | `/admin/roles` | `admin.manage` |
+| PATCH | `/admin/users/:id/roles` | `admin.manage` |
+| GET | `/admin/audit-logs` | `admin.manage` |
+| POST | `/admin/reindex` | `admin.manage` |
+
+## Health
+
+| Method | Path | Permission |
+|---|---|---|
+| GET | `/health` | public |
+| GET | `/ready` | public |

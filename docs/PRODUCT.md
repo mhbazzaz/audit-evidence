@@ -1,6 +1,6 @@
 # Product
 
-Facts below are taken from `AI_Audit_Evidence_Manager_Cursor_Spec.md`. They were not re-interviewed.
+Facts below are taken from `AI_Audit_Evidence_Manager_Cursor_Spec.md` in this folder. They were not re-interviewed.
 
 ## Platform
 

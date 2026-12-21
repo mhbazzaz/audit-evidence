@@ -40,7 +40,7 @@ export function AssistantPage() {
   async function send(text: string) {
     const trimmed = text.trim();
     if (!trimmed || ask.isPending) return;
-    const userTurn: Turn = { id: `user-${Date.now()}`, role: 'user', text: trimmed };
+    const userTurn: Turn = { id: `user-${crypto.randomUUID()}`, role: 'user', text: trimmed };
     setTurns((current) => [...current, userTurn]);
     setQuestion('');
     try {
@@ -48,7 +48,7 @@ export function AssistantPage() {
       setTurns((current) => [
         ...current,
         {
-          id: `assistant-${Date.now()}`,
+          id: `assistant-${crypto.randomUUID()}`,
           role: 'assistant',
           text: result.answer,
           citations: result.citations,

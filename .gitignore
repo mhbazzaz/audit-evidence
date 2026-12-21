@@ -14,5 +14,6 @@ test-results
 apps/api/generated
 .taste-skill
 .impeccable
+.hallmark
 uploads
 tmp

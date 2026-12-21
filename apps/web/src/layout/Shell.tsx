@@ -67,10 +67,6 @@ export function Shell() {
   }, [dark]);
 
   useEffect(() => {
-    setNavOpen(false);
-  }, [location.pathname]);
-
-  useEffect(() => {
     function onKey(event: KeyboardEvent) {
       if (event.key === 'Escape') setNavOpen(false);
     }
@@ -112,7 +108,13 @@ export function Shell() {
         </div>
         <nav className="mt-6 flex flex-col gap-1" aria-label={t('primaryNav')}>
           {visibleNav.map(([to, label, Icon]) => (
-            <NavLink key={to} to={to} end={to === '/'} className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}>
+            <NavLink
+              key={to}
+              to={to}
+              end={to === '/'}
+              className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}
+              onClick={() => setNavOpen(false)}
+            >
               <Icon />
               {label}
             </NavLink>
@@ -130,6 +132,7 @@ export function Shell() {
               onSubmit={(event) => {
                 event.preventDefault();
                 const q = new FormData(event.currentTarget).get('q');
+                setNavOpen(false);
                 navigate(`/search?q=${encodeURIComponent(String(q ?? ''))}`);
               }}
             >
@@ -173,6 +176,7 @@ export function Shell() {
                             className="text-[13px]"
                             onClick={() => {
                               setNoticesOpen(false);
+                              setNavOpen(false);
                               navigate(item.href!);
                             }}
                           >

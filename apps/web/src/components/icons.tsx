@@ -128,11 +128,3 @@ export function IconSend(props: IconProps) {
     </Svg>
   );
 }
-
-export function IconChevron(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <path d="m9 6 6 6-6 6" {...stroke} />
-    </Svg>
-  );
-}

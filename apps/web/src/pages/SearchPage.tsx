@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import { api } from '../lib/api';
@@ -11,9 +11,11 @@ export function SearchPage() {
   const [params] = useSearchParams();
   const q = params.get('q') ?? '';
   const [page, setPage] = useState(1);
-  useEffect(() => {
+  const [pageQuery, setPageQuery] = useState(q);
+  if (pageQuery !== q) {
+    setPageQuery(q);
     setPage(1);
-  }, [q]);
+  }
   const query = useQuery({
     queryKey: ['search', q, page],
     queryFn: () =>

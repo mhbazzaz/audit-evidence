@@ -5,11 +5,11 @@
 1. Copy `.env.example` to `.env` and replace placeholder secrets.
 2. Start infrastructure: `docker compose up -d`
 3. Install: `npm install`
-4. Generate and migrate: `npm run db:generate && npm run db:migrate && npm run db:seed`
+4. Generate and migrate: `npm run db:generate && npm run db:migrate && npm run db:seed`. Details are in [getting-started.md](getting-started.md).
 5. Pull local models: `docker compose exec ollama ollama pull nomic-embed-text && docker compose exec ollama ollama pull llama3.2:3b`
 6. Run API and web: `npm run dev:api` and `npm run dev:web`
 
-Open `http://localhost:5173`. Sign in with a Demo Bank user from the README.
+Open `http://localhost:5173`. Sign in with a Demo Bank user from [getting-started.md](getting-started.md).
 
 ## Production notes
 

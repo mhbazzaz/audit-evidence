@@ -7,8 +7,16 @@ import { evidenceDates, endOfLocalDay, startOfLocalDay } from '../common/dates';
 import { assertTransition, canSubmit } from '../domain/evidence-lifecycle';
 import { AuditLogService } from '../audit-log/audit-log.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { DocumentsService } from '../documents/documents.service';
 import { AuthUser } from '../auth/auth.types';
 import { WORKFLOW_ENGINE, WorkflowEngine } from '../workflows/workflow.engine';
+
+const submissionInclude = {
+  submittedBy: { select: { id: true, displayName: true } },
+  reviewedBy: { select: { id: true, displayName: true } },
+  documents: { orderBy: { documentTitle: 'asc' as const } },
+  controls: { orderBy: { controlCode: 'asc' as const } },
+} satisfies Prisma.EvidenceSubmissionInclude;
 
 @Injectable()
 export class EvidenceService {
@@ -17,6 +25,7 @@ export class EvidenceService {
     private readonly auditLog: AuditLogService,
     private readonly notifications: NotificationsService,
     @Inject(WORKFLOW_ENGINE) private readonly workflows: WorkflowEngine,
+    private readonly documents: DocumentsService,
   ) {}
 
   async list(
@@ -63,10 +72,72 @@ export class EvidenceService {
         controls: { include: { control: { include: { standard: true } } } },
         documents: { include: { document: { include: { versions: { orderBy: { version: 'desc' }, take: 1 } } } } },
         history: { orderBy: { createdAt: 'asc' } },
+        currentSubmission: { include: submissionInclude },
       },
     });
     if (!evidence) throw new NotFoundException('Evidence not found');
-    return evidence;
+    return this.present(evidence);
+  }
+
+  async listSubmissions(organizationId: string, id: string) {
+    await this.requireEvidence(organizationId, id);
+    const items = await this.prisma.evidenceSubmission.findMany({
+      where: { evidenceId: id, organizationId },
+      include: submissionInclude,
+      orderBy: { revision: 'desc' },
+    });
+    return { items, total: items.length };
+  }
+
+  async exportReview(organizationId: string, id: string) {
+    const evidence = await this.get(organizationId, id);
+    const submission = evidence.currentSubmission;
+    if (!submission) {
+      throw new BadRequestException('No submission revision is available for export');
+    }
+    return {
+      evidenceId: evidence.id,
+      title: evidence.title,
+      status: evidence.status,
+      exportedAt: new Date().toISOString(),
+      submission: {
+        id: submission.id,
+        revision: submission.revision,
+        integrity: submission.integrity,
+        submittedAt: submission.submittedAt,
+        submittedBy: submission.submittedBy,
+        reviewDecision: submission.reviewDecision,
+        reviewComment: submission.reviewComment,
+        documents: submission.documents.map((document) => ({
+          documentId: document.documentId,
+          documentVersionId: document.documentVersionId,
+          title: document.documentTitle,
+          version: document.version,
+          fileName: document.fileName,
+          checksum: document.checksum,
+          storageKey: document.storageKey,
+        })),
+        controls: submission.controls,
+      },
+    };
+  }
+
+  async downloadSubmissionDocument(
+    organizationId: string,
+    evidenceId: string,
+    submissionId: string,
+    documentVersionId: string,
+  ) {
+    await this.requireEvidence(organizationId, evidenceId);
+    const pinned = await this.prisma.evidenceSubmissionDocument.findFirst({
+      where: {
+        documentVersionId,
+        submissionId,
+        submission: { id: submissionId, evidenceId, organizationId },
+      },
+    });
+    if (!pinned) throw new NotFoundException('Version not found');
+    return this.documents.downloadVersion(organizationId, documentVersionId);
   }
 
   async create(
@@ -137,27 +208,27 @@ export class EvidenceService {
   }
 
   async mapControl(user: AuthUser, id: string, controlId: string) {
-    await this.get(user.organizationId, id);
+    const current = await this.requireEditable(user.organizationId, id);
     const control = await this.prisma.control.findFirst({ where: { id: controlId, organizationId: user.organizationId } });
     if (!control) throw new NotFoundException('Control not found');
     await this.prisma.evidenceControl.upsert({
-      where: { evidenceId_controlId: { evidenceId: id, controlId } },
+      where: { evidenceId_controlId: { evidenceId: current.id, controlId } },
       update: {},
-      create: { evidenceId: id, controlId },
+      create: { evidenceId: current.id, controlId },
     });
     return this.get(user.organizationId, id);
   }
 
   async attachDocument(user: AuthUser, id: string, documentId: string) {
-    await this.get(user.organizationId, id);
+    const current = await this.requireEditable(user.organizationId, id);
     const document = await this.prisma.document.findFirst({
       where: { id: documentId, organizationId: user.organizationId, deletedAt: null },
     });
     if (!document) throw new NotFoundException('Document not found');
     await this.prisma.evidenceDocument.upsert({
-      where: { evidenceId_documentId: { evidenceId: id, documentId } },
+      where: { evidenceId_documentId: { evidenceId: current.id, documentId } },
       update: {},
-      create: { evidenceId: id, documentId },
+      create: { evidenceId: current.id, documentId },
     });
     return this.get(user.organizationId, id);
   }
@@ -172,8 +243,14 @@ export class EvidenceService {
     if (!check.ok) throw new BadRequestException(check.reason);
     assertTransition(current.status, 'SUBMITTED');
     await this.prisma.$transaction(async tx => {
+      await this.lockEvidence(tx, user.organizationId, id);
+      const submission = await this.pinSubmission(tx, user, id);
       await this.transition(tx, user, id, 'DRAFT', 'SUBMITTED', 'Submitted for review');
       await this.transition(tx, user, id, 'SUBMITTED', 'UNDER_REVIEW', 'Moved to review');
+      await tx.evidence.update({
+        where: { id },
+        data: { currentSubmissionId: submission.id },
+      });
     });
     await this.workflows.start({
       organizationId: user.organizationId,
@@ -210,9 +287,10 @@ export class EvidenceService {
   async approve(user: AuthUser, id: string, comment?: string, ip?: string) {
     const current = await this.get(user.organizationId, id);
     if (current.status !== 'UNDER_REVIEW') throw new BadRequestException('Evidence is not under review');
-    await this.prisma.$transaction(tx =>
-      this.transition(tx, user, id, 'UNDER_REVIEW', 'APPROVED', comment ?? 'Approved', comment),
-    );
+    await this.prisma.$transaction(async tx => {
+      await this.transition(tx, user, id, 'UNDER_REVIEW', 'APPROVED', comment ?? 'Approved', comment);
+      await this.recordReview(tx, user, current.currentSubmissionId, 'APPROVED', comment ?? 'Approved');
+    });
     await this.workflows.advance({
       organizationId: user.organizationId,
       type: 'evidence-approval',
@@ -233,8 +311,8 @@ export class EvidenceService {
       resource: 'evidence',
       resourceId: id,
       ip,
-      before: { status: current.status },
-      after: { status: 'APPROVED' },
+      before: { status: current.status, submissionId: current.currentSubmissionId },
+      after: { status: 'APPROVED', submissionId: current.currentSubmissionId },
     });
     return this.get(user.organizationId, id);
   }
@@ -243,9 +321,10 @@ export class EvidenceService {
     const current = await this.get(user.organizationId, id);
     if (current.status !== 'UNDER_REVIEW') throw new BadRequestException('Evidence is not under review');
     if (!comment?.trim()) throw new BadRequestException('A rejection comment is required');
-    await this.prisma.$transaction(tx =>
-      this.transition(tx, user, id, 'UNDER_REVIEW', 'REJECTED', comment, comment),
-    );
+    await this.prisma.$transaction(async tx => {
+      await this.transition(tx, user, id, 'UNDER_REVIEW', 'REJECTED', comment, comment);
+      await this.recordReview(tx, user, current.currentSubmissionId, 'REJECTED', comment);
+    });
     await this.workflows.advance({
       organizationId: user.organizationId,
       type: 'evidence-approval',
@@ -266,7 +345,33 @@ export class EvidenceService {
       resource: 'evidence',
       resourceId: id,
       ip,
-      after: { status: 'REJECTED', comment },
+      after: { status: 'REJECTED', comment, submissionId: current.currentSubmissionId },
+    });
+    return this.get(user.organizationId, id);
+  }
+
+  async reconcile(user: AuthUser, id: string, note: string, ip?: string) {
+    if (!note?.trim()) throw new BadRequestException('A reconciliation note is required');
+    const current = await this.get(user.organizationId, id);
+    if (!current.currentSubmission || current.currentSubmission.integrity !== 'UNVERIFIED') {
+      throw new BadRequestException('Only an unverified submission can be reconciled');
+    }
+    await this.prisma.evidenceSubmission.update({
+      where: { id: current.currentSubmission.id },
+      data: {
+        reconciledAt: new Date(),
+        reconciledById: user.id,
+        reconciliationNote: note.trim(),
+      },
+    });
+    await this.auditLog.record({
+      organizationId: user.organizationId,
+      actorId: user.id,
+      action: 'evidence.reconcile',
+      resource: 'evidence',
+      resourceId: id,
+      ip,
+      after: { submissionId: current.currentSubmission.id, integrity: 'UNVERIFIED', note: note.trim() },
     });
     return this.get(user.organizationId, id);
   }
@@ -295,6 +400,165 @@ export class EvidenceService {
       });
     }
     return { expired };
+  }
+
+  private present(
+    evidence: Prisma.EvidenceGetPayload<{
+      include: {
+        owner: true;
+        controls: { include: { control: { include: { standard: true } } } };
+        documents: { include: { document: { include: { versions: true } } } };
+        history: true;
+        currentSubmission: { include: typeof submissionInclude };
+      };
+    }>,
+  ) {
+    const latestDocuments = evidence.documents.map((row) => {
+      const latest = row.document.versions[0] ?? null;
+      const reviewed = evidence.currentSubmission?.documents.find((item) => item.documentId === row.document.id);
+      return {
+        documentId: row.document.id,
+        title: row.document.title,
+        latestVersion: latest?.version ?? null,
+        latestChecksum: latest?.checksum ?? null,
+        reviewedVersion: reviewed?.version ?? null,
+        reviewedChecksum: reviewed?.checksum ?? null,
+        differsFromReviewed: Boolean(reviewed && latest && reviewed.version !== latest.version),
+      };
+    });
+    return {
+      ...evidence,
+      latestDocuments,
+      versionDifference: latestDocuments.some((item) => item.differsFromReviewed),
+      reviewIntegrity: evidence.currentSubmission?.integrity ?? (evidence.status === 'DRAFT' ? null : 'UNVERIFIED'),
+    };
+  }
+
+  private async requireEvidence(organizationId: string, id: string) {
+    const evidence = await this.prisma.evidence.findFirst({
+      where: { id, organizationId, deletedAt: null },
+      select: { id: true, status: true },
+    });
+    if (!evidence) throw new NotFoundException('Evidence not found');
+    return evidence;
+  }
+
+  private async requireEditable(organizationId: string, id: string) {
+    const evidence = await this.requireEvidence(organizationId, id);
+    if (evidence.status !== 'DRAFT' && evidence.status !== 'REJECTED') {
+      throw new BadRequestException('Only draft or rejected evidence can be edited');
+    }
+    return evidence;
+  }
+
+  private async lockEvidence(tx: Prisma.TransactionClient, organizationId: string, id: string) {
+    const rows = await tx.$queryRaw<Array<{ id: string; status: EvidenceStatus }>>`
+      SELECT id, status FROM "Evidence"
+      WHERE id = ${id}::uuid AND "organizationId" = ${organizationId}::uuid AND "deletedAt" IS NULL
+      FOR UPDATE
+    `;
+    if (!rows[0]) throw new NotFoundException('Evidence not found');
+    if (rows[0].status !== 'DRAFT') throw new BadRequestException('Only draft evidence can be submitted');
+    return rows[0];
+  }
+
+  private async pinSubmission(tx: Prisma.TransactionClient, user: AuthUser, evidenceId: string) {
+    const links = await tx.evidenceDocument.findMany({
+      where: { evidenceId },
+      include: { document: { include: { versions: { orderBy: { version: 'desc' }, take: 1 } } } },
+    });
+    if (!links.length) throw new BadRequestException('Attach at least one document before submitting');
+
+    for (const link of links) {
+      await tx.$queryRaw`
+        SELECT id FROM "Document"
+        WHERE id = ${link.documentId}::uuid
+        FOR UPDATE
+      `;
+    }
+
+    const pinnedDocuments = [];
+    for (const link of links) {
+      const document = await tx.document.findFirst({
+        where: { id: link.documentId, organizationId: user.organizationId, deletedAt: null },
+        include: { versions: { where: { version: link.document.currentVersion } } },
+      });
+      if (!document) throw new NotFoundException('Document not found');
+      const version = document.versions[0];
+      if (!version || version.version !== document.currentVersion) {
+        throw new BadRequestException('Document version changed. Reload and retry.');
+      }
+      if (version.status !== 'READY' || document.status !== 'READY') {
+        throw new BadRequestException('Document is not ready for review');
+      }
+      pinnedDocuments.push({
+        documentId: document.id,
+        documentVersionId: version.id,
+        documentTitle: document.title,
+        version: version.version,
+        fileName: version.fileName,
+        mimeType: version.mimeType,
+        sizeBytes: version.sizeBytes,
+        storageKey: version.storageKey,
+        checksum: version.checksum,
+      });
+    }
+
+    const mapped = await tx.evidenceControl.findMany({
+      where: { evidenceId },
+      include: { control: { include: { standard: true } } },
+    });
+    if (!mapped.length) throw new BadRequestException('Map the evidence to at least one control before submitting');
+    for (const row of mapped) {
+      if (row.control.organizationId !== user.organizationId) throw new NotFoundException('Control not found');
+    }
+
+    const last = await tx.evidenceSubmission.findFirst({
+      where: { evidenceId },
+      orderBy: { revision: 'desc' },
+      select: { revision: true },
+    });
+
+    return tx.evidenceSubmission.create({
+      data: {
+        organizationId: user.organizationId,
+        evidenceId,
+        revision: (last?.revision ?? 0) + 1,
+        submittedById: user.id,
+        integrity: 'PINNED',
+        documents: { create: pinnedDocuments },
+        controls: {
+          create: mapped.map((row) => ({
+            controlId: row.control.id,
+            controlCode: row.control.code,
+            controlTitle: row.control.title,
+            standardId: row.control.standard.id,
+            standardCode: row.control.standard.code,
+            standardVersion: row.control.standard.version,
+          })),
+        },
+      },
+    });
+  }
+
+  private async recordReview(
+    tx: Prisma.TransactionClient,
+    user: AuthUser,
+    submissionId: string | null,
+    decision: 'APPROVED' | 'REJECTED',
+    comment: string,
+  ) {
+    if (!submissionId) throw new BadRequestException('Submission revision missing. Reconcile before review.');
+    const updated = await tx.evidenceSubmission.updateMany({
+      where: { id: submissionId, organizationId: user.organizationId, reviewDecision: null },
+      data: {
+        reviewedAt: new Date(),
+        reviewedById: user.id,
+        reviewDecision: decision,
+        reviewComment: comment,
+      },
+    });
+    if (!updated.count) throw new BadRequestException('Evidence status changed. Reload and retry.');
   }
 
   private async transition(

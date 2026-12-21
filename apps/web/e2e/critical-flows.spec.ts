@@ -9,6 +9,7 @@ async function signIn(page: import('@playwright/test').Page, username: string, p
 }
 
 test('login and critical audit evidence flows', async ({ page }) => {
+  test.setTimeout(240_000);
   const stamp = Date.now();
   await signIn(page, 'admin', 'Admin123!');
 
@@ -19,7 +20,8 @@ test('login and critical audit evidence flows', async ({ page }) => {
   await page.getByLabel('Name').fill(`Internal control standard ${stamp}`);
   await page.getByLabel('Version').fill('2026');
   await page.getByRole('button', { name: 'Save standard' }).click();
-  await page.getByLabel('Filter standards').fill(`INT-${stamp}`);
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await page.getByLabel('Filter standards').fill(`Internal control standard ${stamp}`);
   await expect(page.getByRole('cell', { name: `Internal control standard ${stamp}` })).toBeVisible();
 
   await page.getByRole('link', { name: 'Controls' }).click();
@@ -40,6 +42,8 @@ test('login and critical audit evidence flows', async ({ page }) => {
   await page.getByRole('dialog').getByRole('button', { name: 'Upload document' }).click();
   await page.getByLabel('Filter documents').fill(`Playwright policy note ${stamp}`);
   await expect(page.getByRole('link', { name: `Playwright policy note ${stamp}` })).toBeVisible();
+  await page.getByRole('link', { name: `Playwright policy note ${stamp}` }).click();
+  await expect(page.getByText('Ready').first()).toBeVisible({ timeout: 60_000 });
 
   await page.getByRole('link', { name: 'Evidence' }).click();
   await expect(page.getByRole('heading', { name: 'Evidence', exact: true })).toBeVisible();
@@ -51,11 +55,26 @@ test('login and critical audit evidence flows', async ({ page }) => {
   await expect(page.getByRole('link', { name: /CTL-/ }).first()).toBeVisible();
   await page.getByLabel('Attach document').selectOption({ label: `Playwright policy note ${stamp}` });
   await page.getByRole('button', { name: 'Attach document' }).click();
-  await expect(page.getByRole('link', { name: `Playwright policy note ${stamp}` })).toBeVisible();
+  await expect(page.getByRole('link', { name: `Playwright policy note ${stamp}` }).first()).toBeVisible();
   await page.getByRole('button', { name: 'Submit evidence' }).click();
   await expect(page.getByText('Under Review').first()).toBeVisible();
+  await expect(page.getByText('Reviewed version 1')).toBeVisible();
+  await page.getByRole('link', { name: `Playwright policy note ${stamp}` }).first().click();
+  await page.getByLabel('File').setInputFiles({
+    name: 'playwright-policy-v2.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('Playwright evidence text version two.'),
+  });
+  await page.getByRole('button', { name: 'Save version' }).click();
+  await expect(page.getByText('Version 2').first()).toBeVisible({ timeout: 60_000 });
+  await page.getByRole('link', { name: 'Evidence' }).click();
+  await page.getByLabel('Filter evidence').fill(`Playwright evidence pack ${stamp}`);
+  await page.getByRole('link', { name: `Playwright evidence pack ${stamp}` }).click();
+  await expect(page.getByText('Reviewed version 1')).toBeVisible();
+  await expect(page.getByText('A newer version exists. Review still uses the submitted version.')).toBeVisible();
   await page.getByRole('button', { name: 'Approve evidence' }).click();
   await expect(page.getByText('Approved').first()).toBeVisible();
+  await expect(page.getByText('Reviewed version 1')).toBeVisible();
 
   await page.getByRole('link', { name: 'Audits' }).click();
   await expect(page.getByRole('heading', { name: 'Audits', exact: true })).toBeVisible();
@@ -65,7 +84,9 @@ test('login and critical audit evidence flows', async ({ page }) => {
   await page.getByLabel('Start').fill('2026-12-01');
   await page.getByLabel('End').fill('2027-01-31');
   await page.getByRole('button', { name: 'Save audit' }).click();
+  await expect(page.getByRole('dialog')).toBeHidden();
   await page.getByLabel('Filter audits', { exact: true }).fill(`Playwright fieldwork audit ${stamp}`);
+  await expect(page.getByRole('link', { name: `Playwright fieldwork audit ${stamp}` })).toBeVisible();
   await page.getByRole('link', { name: `Playwright fieldwork audit ${stamp}` }).click();
   const requestForm = page.locator('form').filter({ has: page.getByRole('button', { name: 'Save request' }) });
   await requestForm.locator('textarea[name="evidenceNeeded"]').fill('Latest recovery test report');

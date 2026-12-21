@@ -28,9 +28,11 @@ Wait until processing finishes before you rely on search or the assistant for th
 1. Create a draft with title, description, and validity dates. New dates default to today; valid-until defaults to one year ahead.
 2. Map at least one control.
 3. Attach at least one document.
-4. Submit. The record moves to Under review.
-5. A reviewer approves, or rejects with a comment.
-6. After rejection, the owner edits the record. That returns it to Draft for repair and resubmit.
+4. Submit. The record moves to Under review and pins the current ready version of each attached file.
+5. A reviewer sees the reviewed versions separately from the latest files. If someone uploads a replacement, the review still uses the submitted version. Download the reviewed file from the evidence page.
+6. A reviewer approves, or rejects with a comment. Export review set writes the pinned checksums.
+7. After rejection, the owner edits the record. That returns it to Draft for repair and resubmit. The earlier submission stays in history.
+8. Records approved before version pinning show an unverified banner. Reconciliation records a note. It does not rewrite the original decision.
 
 Lists filter by title, status, and valid-until dates. Date filters show today and apply only after you change a date. Clear filters restores the full list. Lists show 10 rows per page.
 

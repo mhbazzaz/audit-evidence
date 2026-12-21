@@ -45,7 +45,7 @@ npm run db:migrate
 npm run db:seed
 ```
 
-`db:migrate` runs Prisma migrate deploy. For a first local schema on an empty database you can also use:
+`db:migrate` runs Prisma migrate deploy. Migration `20261221190000_evidence_submission_pinning` adds submission tables and backfills existing non-draft evidence as unverified snapshots. It does not delete customer rows. For a first local schema on an empty database you can also use:
 
 ```sh
 npx prisma migrate dev --schema apps/api/prisma/schema.prisma --name init

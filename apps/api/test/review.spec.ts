@@ -26,16 +26,18 @@ describe('Record consistency', () => {
 
   it('rejects concurrent reviews before writing history', async () => {
     const create = vi.fn();
-    const db = { evidence: { findFirst: async () => ({ status: 'UNDER_REVIEW' }) },
+    const db = { evidence: { findFirst: async () => ({
+      status: 'UNDER_REVIEW', documents: [], controls: [], history: [], currentSubmission: null, currentSubmissionId: 'sub',
+    }) },
       $transaction: (fn: any) => fn({ evidence: { updateMany: async () => ({ count: 0 }) }, evidenceHistory: { create } }) };
-    const service = new EvidenceService(db as any, null!, null!, null!);
+    const service = new EvidenceService(db as any, null!, null!, null!, null!);
     await expect(service.approve(actor, id)).rejects.toThrow('status changed');
     expect(create).not.toHaveBeenCalled();
   });
 
   it('checks nested document references against the current organization', async () => {
     const count = vi.fn().mockResolvedValue(0);
-    const service = new EvidenceService({ document: { count } } as any, null!, null!, null!);
+    const service = new EvidenceService({ document: { count } } as any, null!, null!, null!, null!);
     await expect(service.create(actor, { title: 'Test', documentIds: [id] })).rejects.toThrow('not found');
     expect(count).toHaveBeenCalledWith({ where: { id: { in: [id] }, organizationId: 'org', deletedAt: null } });
   });
@@ -87,8 +89,12 @@ describe('Reports and retrieval', () => {
   });
 
   it('does not fall back to unrelated documents', async () => {
-    const db = { document: { findMany: async () => [{ id }] } };
-    const search = { lexicalSearch: async () => [{ documentId: 'other' }] };
+    const db = {
+      evidence: { findMany: async () => [{ currentSubmissionId: id }] },
+      evidenceSubmissionDocument: { findMany: async () => [{ documentId: id, documentVersionId: id }] },
+      documentVersion: { findMany: async () => [{ documentId: id, version: 1 }] },
+    };
+    const search = { lexicalSearch: async () => [{ documentId: 'other', version: 1 }] };
     const result = await new RagService(db as any, search as any, null!, null!).ask('org', 'question', 'control');
     expect(result.citations).toEqual([]);
     expect(result.sufficient).toBe(false);

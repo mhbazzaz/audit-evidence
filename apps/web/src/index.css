@@ -1037,6 +1037,33 @@ form.panel .btn-ok,
   border-bottom: 0;
 }
 
+.integrity-banner,
+.version-diff {
+  margin-top: var(--space-md);
+  padding: var(--space-sm) var(--space-md);
+  border: 1px solid var(--rule);
+  border-inline-start: 3px solid var(--gold);
+  border-radius: var(--radius);
+  background: var(--gold-soft);
+}
+
+.version-match {
+  margin-top: var(--space-sm);
+  color: var(--muted);
+}
+
+.review-file {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.review-file-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+  align-items: center;
+}
+
 .tabular,
 .measured {
   font-family: var(--font-measure);

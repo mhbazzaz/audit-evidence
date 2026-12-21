@@ -1,0 +1,235 @@
+# Implementation progress
+
+**Environment** — local checkout on 2026-12-21. HEAD `8bc0274` (`main`).  
+**Specification** — [ENTERPRISE_ROADMAP.md](ENTERPRISE_ROADMAP.md).  
+**Baseline commit named by the roadmap** — `2e2c935`.
+
+This file is the working checklist for M0–M6 and F01–F15. A feature is complete only when persistence, API, authorization, UI, translations, tests and documentation are verified.
+
+Allowed states: Planned, In progress, Blocked, Implemented with verification pending, Verified.
+
+## Baseline captured 2026-12-21
+
+| Check | Result |
+| --- | --- |
+| `npm run db:generate` | Passed. Prisma Client 6.19.0 |
+| `npm run lint` | Passed. API and web, `--max-warnings=0` |
+| `npm run typecheck` | Passed |
+| `npm run build` | Passed. Web bundle 674 kB, chunk-size warning only |
+| `npm test` | Passed. API 29 tests, web 5 tests |
+| `npm run test:e2e` | Failed. `critical-flows.spec.ts` looked for a standards table cell after filtering by code. Language-switch test passed |
+| API `/health` and `/ready` | Healthy. Database, storage, Elasticsearch, Ollama and workflow reported ready |
+| Compose | postgres, redis, minio, elasticsearch, keycloak, ollama, zeebe up |
+
+The running API process on port 3000 was started before the latest pull. Browser verification after M0.1 uses a rebuilt API.
+
+### User changes reviewed (`2e2c935`)
+
+The last product commit hardened several MVP paths without delivering the enterprise roadmap:
+
+- Evidence submit, approve and reject now use a transaction and `updateMany` status guards.
+- Document replacement uses optimistic `currentVersion` and rolls back a stored object on conflict.
+- Nested control and document IDs are checked against the caller’s organization.
+- JWT expiry returns 401. Pagination rejects non-finite values.
+- Job processing retries and only updates the current document version.
+- RAG refuses ungrounded citation numbers and does not fall back to unrelated documents.
+- Date-only validity uses local day bounds. Report activity includes the last selected day.
+- The SPA gained a bilingual redesign, permission-hidden navigation, list pagination and a single language switch.
+
+These changes improve reliability. They do not pin reviewed document versions.
+
+## Architecture now
+
+Modular monolith: NestJS API, React/Vite SPA, PostgreSQL + Prisma + pgvector, Redis/BullMQ, MinIO, Elasticsearch, Keycloak, optional Ollama and Zeebe.
+
+Tenant isolation today is `organizationId` on the authenticated principal. There are no organization units, data scopes, outbox, submission revisions, connectors, risks or vendors.
+
+`EvidenceDocument` is still `{ evidenceId, documentId }`. `GET /evidence/:id` loads the latest `DocumentVersion` (`take: 1`). Submit does not snapshot versions. A replacement uploaded after submit can change what a reviewer sees or downloads.
+
+## Gap summary against the roadmap
+
+| Area | State |
+| --- | --- |
+| MVP evidence, documents, audits, findings, RAG, local workflow | Implemented, with the reliability fixes above |
+| Exact document version pinning (F08 M0.1) | Missing |
+| Organization units and data scopes | Missing |
+| Transactional outbox and idempotent commands | Missing |
+| Jalali calendar and bilingual date policy | Partial. Persian locale uses `fa-IR` display. No Jalali input or calendar preference |
+| F01–F07, F09–F15 | Planned |
+| F08 custody ledger, signing, WORM, legal hold | Planned for M5 |
+| OpenAPI examples per route | Partial. Swagger is mounted. Controllers lack DTO classes |
+| Separation of duties on approval | Missing. The same principal can submit and approve if both permissions exist |
+
+## M0 — Baseline, scopes, pinning, events, dates
+
+- [x] Capture reproducible baseline tests and builds
+- [x] **M0.1** Pin exact `DocumentVersion` rows on evidence submission
+- [x] **M0.1** `GET /evidence/:id/submissions` and permission-checked version download
+- [x] **M0.1** Review UI shows reviewed versus latest versions with a difference indicator
+- [x] **M0.1** F08 replacement test: submit v1, upload v2, approve, review still resolves v1
+- [x] **M0.1** Tenant isolation tests for submissions and downloads
+- [x] **M0.1** Legacy approvals marked unverified when the reviewed version cannot be proven
+- [ ] Organization units, membership, delegated scope, assets, classification
+- [ ] Intersect organization, unit, assignment, clearance and action permissions
+- [ ] Reviewers cannot approve their own submissions
+- [ ] Transactional outbox, event IDs, consumer deduplication, dead letters, replay
+- [ ] Idempotency keys for retriable commands
+- [ ] UTC instants, date-only deadlines, Jalali input/display, Persian digit normalization
+- [ ] Job retry remains reliable after pinning (existing worker tests plus submission survival)
+
+**M0 exit** — A review survives document replacement and a job retry. Tenant isolation tests pass.
+
+## M1 — Requests, deadlines, assessments, dashboards
+
+- [ ] F05 Evidence request portal
+- [ ] F11 Remediation deadlines and escalation
+- [ ] F02 Deterministic evidence quality and sufficiency
+- [ ] F09 Executive dashboards and reporting
+
+**M1 exit** — An owner answers a request and a reviewer can trace the decision and overdue time.
+
+## M2 — Common controls and framework mapping
+
+- [ ] F03 Common controls, framework revisions, applicability and evidence reuse
+
+**M2 exit** — One reviewed item supports two frameworks with independent applicability.
+
+## M3 — Collection and continuous monitoring
+
+- [ ] F01 Collector service and first connectors
+- [ ] F04 Continuous control monitoring rules
+- [ ] Remaining F01 connectors in batches A–D
+
+**M3 exit** — A scheduled collection produces a reproducible evaluation and one tracked failure.
+
+## M4 — Risk, workflows, audit planning
+
+- [ ] F06 Enterprise risk management
+- [ ] F12 Versioned workflow designer
+- [ ] F10 Audit planning, fieldwork and workload
+
+**M4 exit** — An accepted residual risk expires, triggers review and feeds the next audit plan.
+
+## M5 — Integrity, AI assistance, gap analysis
+
+- [ ] Remaining F08 custody, signing, WORM and legal hold
+- [ ] F02 optional local AI suggestions
+- [ ] F07 AI gap analysis and audit assistant
+
+**M5 exit** — A reviewer verifies an export offline and follows a bilingual citation to its exact source.
+
+## M6 — Regulatory change, vendors, benchmarking, release
+
+- [ ] F13 Regulatory change management
+- [ ] F14 Third-party risk management
+- [ ] F15 Compliance benchmarking
+- [ ] Offline/air-gapped bundle, licensing, data governance, observability, resilience, scaling
+
+**M6 exit** — An approved regulatory revision reaches affected owners and vendor evidence stays isolated.
+
+## Feature checklist
+
+### F01 · Automated evidence collection · Planned
+
+- [ ] Connector, collector, schedule, run and artifact models
+- [ ] Read-only adapter contract and network-bounded collectors
+- [ ] `/connectors` and `/collection-runs`
+- [ ] Batches A–D adapters, fixtures, contract tests, live tests recorded separately
+
+### F02 · Evidence quality and sufficiency · Planned
+
+- [ ] Versioned rubric and immutable assessments
+- [ ] Deterministic checklist and expiry rules
+- [ ] Reviewer override with reason
+- [ ] Optional local AI suggestions in M5
+
+### F03 · Common controls and multi-framework mapping · Planned
+
+- [ ] Organization-owned common controls and revisioned mappings
+- [ ] Applicability, partial mappings, framework import
+- [ ] Mapping matrix, reuse view, revision impact report
+
+### F04 · Continuous control monitoring · Planned
+
+- [ ] Revisioned rules, schedules, runs, observations, exceptions
+- [ ] PASS / FAIL / UNKNOWN / ERROR / NOT_APPLICABLE
+- [ ] Deduplicated findings and `/control-tests`
+
+### F05 · Evidence request portal · Planned
+
+- [ ] Response revisions, assignments, comments, deadlines
+- [ ] Owner inbox and reviewer queue
+- [ ] Submit, accept, return, reassign, extension commands
+
+### F06 · Enterprise risk management · Planned
+
+- [ ] Risk register, scoring matrices, appetite, KRIs, treatments
+- [ ] `/risks` and heatmap drill-down
+- [ ] `risk.read`, `risk.manage`, `risk.accept`
+
+### F07 · AI gap analysis and audit assistant · Planned
+
+- [ ] Bilingual retrieval, citation recheck, human acceptance
+- [ ] Version comparison, classification, gap identification
+- [ ] Graceful degradation when the local model is unavailable
+
+### F08 · Evidence integrity and chain of custody · In progress
+
+- [x] M0.1 immutable submission revision and pinned `DocumentVersion` rows
+- [x] Keep draft `EvidenceDocument` links for editing
+- [x] Resolve versions inside the submission transaction
+- [x] Review, approval, rejection, citations, downloads and exports use the submission
+- [x] Preserve rejected submissions on resubmission
+- [ ] M5 custody ledger, signatures, WORM, legal holds, offline verifier
+
+### F09 · Executive dashboards and reporting · Planned
+
+- [ ] Persona views, shared metric definitions, snapshots
+- [ ] PDF, Word, spreadsheet and UI from one calculation service
+
+### F10 · Audit planning, fieldwork and workload · Planned
+
+- [ ] Audit universe, annual plans, sampling, working papers
+- [ ] Workload intervals and independent closure validation
+
+### F11 · Remediation deadlines and escalation · Planned
+
+- [ ] Versioned SLA policies, business calendars, pauses, reminders
+- [ ] Deduplicated notifications
+
+### F12 · Versioned workflow designer · Planned
+
+- [ ] Draft, validate, publish, simulate, inspect
+- [ ] Pin instances to a published revision
+- [ ] Honest local versus Camunda execution state
+
+### F13 · Regulatory change management · Planned
+
+- [ ] Source registry, versioned obligations, impact analysis
+- [ ] Human approval before tasks become active
+
+### F14 · Third-party risk management · Planned
+
+- [ ] Vendors, questionnaires, isolated supplier portal
+- [ ] Supplier A cannot read supplier B
+
+### F15 · Compliance benchmarking · Planned
+
+- [ ] Internal comparisons, cohort suppression, formula versions
+- [ ] No invented peer scores
+
+## Known defects found during baseline
+
+1. Evidence review follows the mutable document’s latest version.
+2. `attachDocument` and `mapControl` do not require Draft status.
+3. Control-scoped RAG retrieves any chunk of a linked document, including versions created after approval.
+4. Playwright critical flow failed on the standards table after create/filter. Reproduction: sign in as admin, add a standard, filter by `INT-{stamp}`, expect the name cell. Observed: unfiltered page 1 of 3, 28 records.
+5. Approve does not enforce separation of duties.
+6. Camunda adapter still writes local state first. Documented in earlier architecture notes. Out of M0.1 scope.
+
+## Handoff
+
+| Work item | State | Implementation and migrations | Tests and observed results | Remaining gaps and next task |
+| --- | --- | --- | --- | --- |
+| Baseline | Verified | Inspected `2e2c935` and `8bc0274` | lint, typecheck, build, unit tests passed on 2026-12-21. Initial e2e critical flow failed on the standards table | Repair the standards assertion while delivering M0.1 |
+| M0.1 | Verified | Migration `20261221190000_evidence_submission_pinning`. Submit pins ready versions. Review UI, export, download, RAG citations and legacy unverified banner. | 2026-12-21 local stack: lint, typecheck, build, 35 API tests, 5 web tests, 2 e2e tests passed. Live F08: submit v1, upload v2, approve, export and download still resolve v1. Fresh and populated Postgres migrations applied. English and Persian evidence pages checked in the browser. Unauthenticated download 401. Unknown evidence 404. | Next: organization units and data scopes. Separation of duties, outbox and Jalali dates remain in M0. Custody signing remains M5. |

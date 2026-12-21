@@ -180,4 +180,15 @@ export class DocumentsService {
       : await this.storage.get(version.storageKey);
     return { buffer, version };
   }
+
+  async downloadVersion(organizationId: string, versionId: string) {
+    const version = await this.prisma.documentVersion.findFirst({
+      where: { id: versionId, document: { organizationId, deletedAt: null } },
+    });
+    if (!version) throw new NotFoundException('Version not found');
+    const buffer = version.checksum === 'seed' && version.mimeType === 'text/plain' && version.extractedText !== null
+      ? Buffer.from(version.extractedText, 'utf8')
+      : await this.storage.get(version.storageKey);
+    return { buffer, version };
+  }
 }

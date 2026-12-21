@@ -50,6 +50,9 @@ Uploads are `multipart/form-data` with field `file` and, on create, `title`.
 |---|---|---|
 | GET | `/evidence` | `evidence.read` |
 | GET | `/evidence/:id` | `evidence.read` |
+| GET | `/evidence/:id/submissions` | `evidence.read` |
+| GET | `/evidence/:id/export` | `evidence.read` |
+| GET | `/evidence/:id/submissions/:submissionId/documents/:versionId/download` | `evidence.read` |
 | POST | `/evidence` | `evidence.create` |
 | PATCH | `/evidence/:id` | `evidence.update` |
 | POST | `/evidence/:id/controls` | `evidence.update` |
@@ -57,6 +60,9 @@ Uploads are `multipart/form-data` with field `file` and, on create, `title`.
 | POST | `/evidence/:id/submit` | `evidence.submit` |
 | POST | `/evidence/:id/approve` | `evidence.approve` |
 | POST | `/evidence/:id/reject` | `evidence.reject` |
+| POST | `/evidence/:id/reconcile` | `evidence.approve` |
+
+Submit pins the current ready `DocumentVersion` of each attached file, the checksum, the storage key, and a snapshot of mapped controls. Later replacements do not change that review set. `GET /evidence/:id` returns `currentSubmission`, `latestDocuments`, `versionDifference`, and `reviewIntegrity`. Legacy non-draft records migrated without a proven historical version are `UNVERIFIED`. Reconciliation records a note and leaves the original decision unchanged.
 
 ## Audits and findings
 

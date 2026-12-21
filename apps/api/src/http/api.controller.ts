@@ -173,6 +173,33 @@ export class ApiController {
     return this.evidence.get(user.organizationId, id);
   }
 
+  @Get('evidence/:id/submissions')
+  @RequirePermissions('evidence.read')
+  evidenceSubmissions(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.evidence.listSubmissions(user.organizationId, id);
+  }
+
+  @Get('evidence/:id/export')
+  @RequirePermissions('evidence.read')
+  evidenceExport(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.evidence.exportReview(user.organizationId, id);
+  }
+
+  @Get('evidence/:id/submissions/:submissionId/documents/:versionId/download')
+  @RequirePermissions('evidence.read')
+  async downloadSubmissionDocument(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Param('submissionId') submissionId: string,
+    @Param('versionId') versionId: string,
+    @Res() res: Response,
+  ) {
+    const file = await this.evidence.downloadSubmissionDocument(user.organizationId, id, submissionId, versionId);
+    res.attachment(file.version.fileName);
+    res.setHeader('Content-Type', file.version.mimeType);
+    res.send(file.buffer);
+  }
+
   @Post('evidence')
   @RequirePermissions('evidence.create')
   createEvidence(
@@ -239,6 +266,17 @@ export class ApiController {
     @Req() req: Request,
   ) {
     return this.evidence.reject(user, id, body.comment, req.ip);
+  }
+
+  @Post('evidence/:id/reconcile')
+  @RequirePermissions('evidence.approve')
+  reconcile(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Body() body: { note: string },
+    @Req() req: Request,
+  ) {
+    return this.evidence.reconcile(user, id, body.note, req.ip);
   }
 
   @Get('audits')

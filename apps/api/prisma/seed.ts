@@ -223,6 +223,70 @@ async function main() {
     });
   }
 
+  async function pinSeedSubmission(evidenceId: string, status: 'APPROVED' | 'UNDER_REVIEW' | 'DRAFT') {
+    if (status === 'DRAFT') return;
+    const existing = await prisma.evidenceSubmission.findFirst({
+      where: { evidenceId },
+      include: { documents: true },
+    });
+    if (existing) {
+      const seedOnly = existing.documents.every((document) => document.checksum === 'seed' && document.version === 1);
+      if (seedOnly) {
+        await prisma.evidenceSubmission.update({
+          where: { id: existing.id },
+          data: { integrity: 'PINNED' },
+        });
+      }
+      await prisma.evidence.update({ where: { id: evidenceId }, data: { currentSubmissionId: existing.id } });
+      return;
+    }
+    const evidence = await prisma.evidence.findFirstOrThrow({
+      where: { id: evidenceId },
+      include: {
+        documents: { include: { document: { include: { versions: true } } } },
+        controls: { include: { control: { include: { standard: true } } } },
+      },
+    });
+    const submission = await prisma.evidenceSubmission.create({
+      data: {
+        organizationId: organization.id,
+        evidenceId,
+        revision: 1,
+        submittedById: userIds['Evidence Owner'],
+        integrity: 'PINNED',
+        reviewDecision: status === 'APPROVED' ? 'APPROVED' : null,
+        reviewedAt: status === 'APPROVED' ? new Date() : null,
+        documents: {
+          create: evidence.documents.map((row) => {
+            const version = row.document.versions.find((item) => item.version === row.document.currentVersion) ?? row.document.versions[0];
+            return {
+              documentId: row.document.id,
+              documentVersionId: version.id,
+              documentTitle: row.document.title,
+              version: version.version,
+              fileName: version.fileName,
+              mimeType: version.mimeType,
+              sizeBytes: version.sizeBytes,
+              storageKey: version.storageKey,
+              checksum: version.checksum,
+            };
+          }),
+        },
+        controls: {
+          create: evidence.controls.map((row) => ({
+            controlId: row.control.id,
+            controlCode: row.control.code,
+            controlTitle: row.control.title,
+            standardId: row.control.standard.id,
+            standardCode: row.control.standard.code,
+            standardVersion: row.control.standard.version,
+          })),
+        },
+      },
+    });
+    await prisma.evidence.update({ where: { id: evidenceId }, data: { currentSubmissionId: submission.id } });
+  }
+
   const policyEvidence = await upsertEvidence(
     'Board-approved ISMS policy pack',
     'APPROVED',
@@ -230,13 +294,15 @@ async function main() {
     policyDoc.id,
     new Date('2027-03-12'),
   );
-  await upsertEvidence(
+  await pinSeedSubmission(policyEvidence.id, 'APPROVED');
+  const scanEvidence = await upsertEvidence(
     'Q4 2026 internet banking vulnerability scan',
     'UNDER_REVIEW',
     'CTL-VULN-02',
     scanDoc.id,
     new Date('2027-02-02'),
   );
+  await pinSeedSubmission(scanEvidence.id, 'UNDER_REVIEW');
 
   const existingAudit = await prisma.audit.findFirst({
     where: { organizationId: organization.id, name: '2026 ISO 27001 surveillance audit' },

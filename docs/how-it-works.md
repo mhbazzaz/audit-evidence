@@ -69,9 +69,9 @@ Approved → Expired
 Approved → Archived
 ```
 
-Submit is allowed only from Draft, and only when the record has at least one mapped control and one attached document. Submit writes Submitted, then Under review, starts the `evidence-approval` workflow, notifies users who can approve, and writes the audit log.
+Submit is allowed only from Draft, and only when the record has at least one mapped control and one attached document whose current version is Ready. Inside the submission transaction the API locks the evidence and document rows, pins each exact `DocumentVersion` with checksum and storage key, snapshots the mapped controls, then writes Submitted and Under review. A later document replacement cannot change that review set. Rejected submissions stay in history. Resubmit creates the next revision.
 
-Approve and reject require the matching permission. Reject requires a comment. Editing a rejected record returns it to Draft so the owner can repair and resubmit.
+Approve and reject require the matching permission and record the decision on the current submission revision. Reject requires a comment. Editing a rejected record returns it to Draft so the owner can repair and resubmit. Review downloads use `/evidence/:id/submissions/:submissionId/documents/:versionId/download`. Legacy approvals without a proven historical version are marked unverified.
 
 Approved evidence with a past `validUntil` can be marked Expired. Archived evidence is closed.
 

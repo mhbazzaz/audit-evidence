@@ -40,6 +40,11 @@ enum EvidenceStatus {
   ARCHIVED
 }
 
+enum SubmissionIntegrity {
+  PINNED
+  UNVERIFIED
+}
+
 enum AuditStatus {
   PLANNED
   IN_PROGRESS
@@ -96,6 +101,7 @@ model Organization {
   standards     Standard[]
   documents     Document[]
   evidence      Evidence[]
+  submissions   EvidenceSubmission[]
   audits        Audit[]
   findings      Finding[]
   notifications Notification[]
@@ -117,6 +123,8 @@ model User {
   roles        UserRole[]
 
   ownedEvidence     Evidence[]     @relation("EvidenceOwner")
+  submittedEvidence EvidenceSubmission[] @relation("SubmissionSubmitter")
+  reviewedSubmissions EvidenceSubmission[] @relation("SubmissionReviewer")
   ownedAudits       Audit[]        @relation("AuditOwner")
   ownedRequests     AuditRequest[] @relation("RequestOwner")
   ownedFindings     Finding[]      @relation("FindingOwner")
@@ -219,6 +227,7 @@ model Control {
   standard     Standard             @relation(fields: [standardId], references: [id])
   requirements ControlRequirement[]
   evidence     EvidenceControl[]
+  submissions  EvidenceSubmissionControl[]
   audits       AuditControl[]
   requests     AuditRequest[]
   findings     Finding[]
@@ -251,6 +260,7 @@ model Document {
   organization Organization      @relation(fields: [organizationId], references: [id])
   versions     DocumentVersion[]
   evidence     EvidenceDocument[]
+  submissions  EvidenceSubmissionDocument[]
 
   @@index([organizationId, deletedAt])
 }
@@ -271,8 +281,9 @@ model DocumentVersion {
   createdAt    DateTime       @default(now())
   createdById  String?        @db.Uuid
 
-  document Document        @relation(fields: [documentId], references: [id], onDelete: Cascade)
-  chunks   DocumentChunk[]
+  document     Document                       @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  chunks       DocumentChunk[]
+  submissions  EvidenceSubmissionDocument[]
 
   @@unique([documentId, version])
 }
@@ -303,6 +314,7 @@ model Evidence {
   reviewedAt     DateTime?
   reviewedById   String?        @db.Uuid
   reviewComment  String?
+  currentSubmissionId String?   @db.Uuid
   deletedAt      DateTime?
   createdAt      DateTime       @default(now())
   updatedAt      DateTime       @updatedAt
@@ -312,10 +324,13 @@ model Evidence {
   controls     EvidenceControl[]
   documents    EvidenceDocument[]
   history      EvidenceHistory[]
+  submissions  EvidenceSubmission[]
+  currentSubmission EvidenceSubmission? @relation("CurrentEvidenceSubmission", fields: [currentSubmissionId], references: [id])
   findings     Finding[]
   remediations RemediationEvidence[]
 
   @@index([organizationId, status, deletedAt])
+  @@index([currentSubmissionId])
 }
 
 model EvidenceControl {
@@ -336,6 +351,71 @@ model EvidenceDocument {
   document Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
 
   @@id([evidenceId, documentId])
+}
+
+model EvidenceSubmission {
+  id              String               @id @default(uuid()) @db.Uuid
+  organizationId  String               @db.Uuid
+  evidenceId      String               @db.Uuid
+  revision        Int
+  submittedById   String               @db.Uuid
+  submittedAt     DateTime             @default(now())
+  integrity       SubmissionIntegrity  @default(PINNED)
+  reviewedAt      DateTime?
+  reviewedById    String?              @db.Uuid
+  reviewDecision  EvidenceStatus?
+  reviewComment   String?
+  reconciledAt    DateTime?
+  reconciledById  String?              @db.Uuid
+  reconciliationNote String?
+
+  organization Organization                 @relation(fields: [organizationId], references: [id])
+  evidence     Evidence                     @relation(fields: [evidenceId], references: [id], onDelete: Cascade)
+  submittedBy  User                         @relation("SubmissionSubmitter", fields: [submittedById], references: [id])
+  reviewedBy   User?                        @relation("SubmissionReviewer", fields: [reviewedById], references: [id])
+  documents    EvidenceSubmissionDocument[]
+  controls     EvidenceSubmissionControl[]
+  currentFor   Evidence[]                   @relation("CurrentEvidenceSubmission")
+
+  @@unique([evidenceId, revision])
+  @@index([organizationId, evidenceId, submittedAt])
+}
+
+model EvidenceSubmissionDocument {
+  id                 String @id @default(uuid()) @db.Uuid
+  submissionId       String @db.Uuid
+  documentId         String @db.Uuid
+  documentVersionId  String @db.Uuid
+  documentTitle      String
+  version            Int
+  fileName           String
+  mimeType           String
+  sizeBytes          Int
+  storageKey         String
+  checksum           String
+
+  submission      EvidenceSubmission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  document        Document           @relation(fields: [documentId], references: [id])
+  documentVersion DocumentVersion    @relation(fields: [documentVersionId], references: [id])
+
+  @@unique([submissionId, documentId])
+  @@index([documentVersionId])
+}
+
+model EvidenceSubmissionControl {
+  id               String @id @default(uuid()) @db.Uuid
+  submissionId     String @db.Uuid
+  controlId        String @db.Uuid
+  controlCode      String
+  controlTitle     String
+  standardId       String @db.Uuid
+  standardCode     String
+  standardVersion  String
+
+  submission EvidenceSubmission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  control    Control            @relation(fields: [controlId], references: [id])
+
+  @@unique([submissionId, controlId])
 }
 
 model EvidenceHistory {

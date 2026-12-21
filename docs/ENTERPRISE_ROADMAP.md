@@ -283,6 +283,6 @@ Append one short entry per completed or partial work item below. Preserve earlie
 
 | Work item | State | Implementation and migrations | Tests and observed results | Remaining gaps and next task |
 | --- | --- | --- | --- | --- |
-| M0.1 | Planned | Inspect existing submission and document relations | Baseline and replacement test pending | Pin the reviewed document versions |
+| M0.1 | Verified | Migration `20261221190000_evidence_submission_pinning` pins ready document versions on submit | 2026-12-21 local: F08 replacement, tenant 404, EN/FA review UI | Next M0 item: organization and data scopes |
 
 Allowed states are Planned, In progress, Blocked, Implemented with verification pending and Verified. Identify the exact environment and date for each verification. Report failures directly and leave concrete reproduction steps. Do not claim certification or regulatory compliance from software checks alone.

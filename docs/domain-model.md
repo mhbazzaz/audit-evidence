@@ -37,6 +37,10 @@ erDiagram
   Document ||--o{ EvidenceDocument : used_by
   Document ||--o{ DocumentVersion : versions
   DocumentVersion ||--o{ DocumentChunk : chunks
+  Evidence ||--o{ EvidenceSubmission : submits
+  EvidenceSubmission ||--o{ EvidenceSubmissionDocument : pins
+  EvidenceSubmission ||--o{ EvidenceSubmissionControl : snapshots
+  DocumentVersion ||--o{ EvidenceSubmissionDocument : reviewed_as
   Evidence ||--o{ EvidenceHistory : history
   Audit ||--o{ AuditControl : scopes
   Control ||--o{ AuditControl : in_scope

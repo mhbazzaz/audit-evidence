@@ -1,11 +1,57 @@
 import { FormEvent, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
-import { api } from '../lib/api';
+import { api, downloadFile } from '../lib/api';
 import { localDateInput } from '../lib/dates';
 import { DateInput, ErrorText, FormField, LoadingBlock, PageHeader, Status } from '../components/ui';
 import { useI18n } from '../i18n/I18nProvider';
 import { useAccess } from '../lib/useAccess';
+
+type SubmissionDocument = {
+  documentId: string;
+  documentVersionId: string;
+  documentTitle: string;
+  version: number;
+  fileName: string;
+  checksum: string;
+};
+
+type Submission = {
+  id: string;
+  revision: number;
+  integrity: 'PINNED' | 'UNVERIFIED';
+  submittedAt: string;
+  submittedBy: { displayName: string };
+  reviewDecision: string | null;
+  reviewComment: string | null;
+  reconciliationNote: string | null;
+  documents: SubmissionDocument[];
+  controls: Array<{ controlCode: string; controlTitle: string; standardCode: string; standardVersion: string }>;
+};
+
+type EvidenceDetail = {
+  id: string;
+  title: string;
+  description: string;
+  status: string;
+  validFrom: string | null;
+  validUntil: string | null;
+  owner: { displayName: string };
+  reviewComment: string | null;
+  controls: Array<{ control: { id: string; code: string; title: string } }>;
+  documents: Array<{ document: { id: string; title: string } }>;
+  history: Array<{ id: string; toStatus: string; comment: string | null; createdAt: string }>;
+  currentSubmission: Submission | null;
+  latestDocuments: Array<{
+    documentId: string;
+    title: string;
+    latestVersion: number | null;
+    reviewedVersion: number | null;
+    differsFromReviewed: boolean;
+  }>;
+  versionDifference: boolean;
+  reviewIntegrity: 'PINNED' | 'UNVERIFIED' | null;
+};
 
 export function EvidenceDetailPage() {
   const { t, formatDate, formatDateTime } = useI18n();
@@ -20,20 +66,12 @@ export function EvidenceDetailPage() {
   const [error, setError] = useState<unknown>(null);
   const query = useQuery({
     queryKey: ['evidence', id],
-    queryFn: () =>
-      api<{
-        id: string;
-        title: string;
-        description: string;
-        status: string;
-        validFrom: string | null;
-        validUntil: string | null;
-        owner: { displayName: string };
-        reviewComment: string | null;
-        controls: Array<{ control: { id: string; code: string; title: string } }>;
-        documents: Array<{ document: { id: string; title: string } }>;
-        history: Array<{ id: string; toStatus: string; comment: string | null; createdAt: string }>;
-      }>(`/evidence/${id}`),
+    queryFn: () => api<EvidenceDetail>(`/evidence/${id}`),
+  });
+  const submissions = useQuery({
+    queryKey: ['evidence', id, 'submissions'],
+    queryFn: () => api<{ items: Submission[] }>(`/evidence/${id}/submissions`),
+    enabled: Boolean(id),
   });
   const controls = useQuery({
     queryKey: ['controls'],
@@ -46,7 +84,9 @@ export function EvidenceDetailPage() {
     enabled: canUpdate,
   });
 
-  const refresh = () => client.invalidateQueries({ queryKey: ['evidence', id] });
+  const refresh = () => {
+    void client.invalidateQueries({ queryKey: ['evidence', id] });
+  };
   const act = useMutation({
     mutationFn: ({ path, body }: { path: string; body?: unknown }) =>
       api(path, { method: 'POST', body: body ? JSON.stringify(body) : undefined }),
@@ -105,9 +145,22 @@ export function EvidenceDetailPage() {
     }
   }
 
+  async function reconcile(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const note = String(new FormData(event.currentTarget).get('note') ?? '');
+    try {
+      await act.mutateAsync({ path: `/evidence/${id}/reconcile`, body: { note } });
+      setError(null);
+    } catch (err) {
+      setError(err);
+    }
+  }
+
   if (query.isLoading) return <LoadingBlock label={t('loadingEvidence')} />;
   if (query.error) return <ErrorText error={query.error} />;
   const item = query.data!;
+  const submission = item.currentSubmission;
+  const editable = item.status === 'DRAFT' || item.status === 'REJECTED';
 
   return (
     <div className={canAct ? 'work-grid' : undefined}>
@@ -122,6 +175,79 @@ export function EvidenceDetailPage() {
           })}
         </p>
         {item.reviewComment ? <p className="mt-2">{t('reviewComment', { comment: item.reviewComment })}</p> : null}
+
+        {submission ? (
+          <>
+            <h3 className="section-title mt-6">{t('reviewedVersions')}</h3>
+            {item.reviewIntegrity === 'UNVERIFIED' ? (
+              <p className="integrity-banner">{t('unverifiedSubmission')}</p>
+            ) : (
+              <p className="version-match">{t('pinnedSubmission')}</p>
+            )}
+            {submission.reconciliationNote ? <p className="mt-2">{t('reconciledNote')}</p> : null}
+            <ul className="record-list">
+              {submission.documents.map((document) => (
+                <li key={document.documentVersionId} className="review-file">
+                  <Link to={`/documents/${document.documentId}`}>{document.documentTitle}</Link>
+                  <span>
+                    {t('reviewedVersion', { version: document.version })} · {document.fileName}
+                  </span>
+                  <span className="measured">{t('checksumLabel', { checksum: document.checksum })}</span>
+                  <div className="review-file-actions">
+                    <Status value={submission.integrity} />
+                    <button
+                      className="btn"
+                      type="button"
+                      onClick={() =>
+                        downloadFile(
+                          `/evidence/${item.id}/submissions/${submission.id}/documents/${document.documentVersionId}/download`,
+                          document.fileName,
+                        ).catch((err) => setError(err))
+                      }
+                    >
+                      {t('downloadReviewed')}
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+            <button
+              className="btn mt-3"
+              type="button"
+              onClick={() =>
+                api(`/evidence/${item.id}/export`)
+                  .then((payload) => {
+                    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+                    const url = URL.createObjectURL(blob);
+                    const link = document.createElement('a');
+                    link.href = url;
+                    link.download = `evidence-${item.id}-revision-${submission.revision}.json`;
+                    link.click();
+                    URL.revokeObjectURL(url);
+                  })
+                  .catch((err) => setError(err))
+              }
+            >
+              {t('exportReview')}
+            </button>
+          </>
+        ) : (
+          <p className="mt-6 text-[var(--muted)]">{t('noSubmission')}</p>
+        )}
+
+        <h3 className="section-title mt-6">{t('latestVersions')}</h3>
+        {item.versionDifference ? <p className="version-diff">{t('versionChanged')}</p> : <p className="version-match">{t('versionsMatch')}</p>}
+        <ul className="record-list">
+          {item.latestDocuments.map((document) => (
+            <li key={document.documentId}>
+              <Link to={`/documents/${document.documentId}`}>{document.title}</Link>
+              <span className="ms-2 text-[var(--muted)]">
+                {document.latestVersion ? t('latestVersion', { version: document.latestVersion }) : t('openDate')}
+              </span>
+            </li>
+          ))}
+        </ul>
+
         <h3 className="section-title mt-6">{t('controls')}</h3>
         <ul className="record-list">
           {item.controls.map((row) => (
@@ -140,6 +266,24 @@ export function EvidenceDetailPage() {
             </li>
           ))}
         </ul>
+        <h3 className="section-title mt-6">{t('submissionHistory')}</h3>
+        {submissions.isLoading ? <LoadingBlock label={t('loadingEvidence')} /> : null}
+        <ErrorText error={submissions.error} />
+        <ol className="record-list">
+          {(submissions.data?.items ?? []).map((entry) => (
+            <li key={entry.id}>
+              <Status value={entry.integrity} />
+              {` #${entry.revision} ${entry.submittedBy.displayName} `}
+              <span className="text-[var(--muted)] tabular">{formatDateTime(entry.submittedAt)}</span>
+              {entry.reviewDecision ? (
+                <>
+                  {' '}
+                  <Status value={entry.reviewDecision} />
+                </>
+              ) : null}
+            </li>
+          ))}
+        </ol>
         <h3 className="section-title mt-6">{t('history')}</h3>
         <ol className="record-list">
           {item.history.map((entry) => (
@@ -153,7 +297,7 @@ export function EvidenceDetailPage() {
       </div>
       {canAct ? (
       <aside className="inspector-stack">
-        {canUpdate ? (
+        {canUpdate && editable ? (
         <>
         <form onSubmit={mapControl} className="panel">
           <FormField id="controlId" label={t('mapControl')}>
@@ -196,12 +340,12 @@ export function EvidenceDetailPage() {
         </>
         ) : null}
         <div className="panel review-stack">
-          {canSubmit ? (
+          {canSubmit && item.status === 'DRAFT' ? (
           <button className="btn-primary" type="button" onClick={() => act.mutate({ path: `/evidence/${id}/submit` })}>
             {t('submitEvidence')}
           </button>
           ) : null}
-          {canApprove ? (
+          {canApprove && item.status === 'UNDER_REVIEW' ? (
           <form className="form-stack" onSubmit={(event) => review(event, `/evidence/${id}/approve`)}>
             <FormField id="approveComment" label={t('approvalComment')}>
               <input id="approveComment" name="comment" defaultValue={t('approvedDefault')} className="field" />
@@ -211,13 +355,23 @@ export function EvidenceDetailPage() {
             </button>
           </form>
           ) : null}
-          {canReject ? (
+          {canReject && item.status === 'UNDER_REVIEW' ? (
           <form className="form-stack" onSubmit={(event) => review(event, `/evidence/${id}/reject`)}>
             <FormField id="rejectComment" label={t('rejectionComment')}>
               <input id="rejectComment" name="comment" required className="field" />
             </FormField>
             <button className="btn-danger" type="submit">
               {t('rejectEvidence')}
+            </button>
+          </form>
+          ) : null}
+          {canApprove && item.reviewIntegrity === 'UNVERIFIED' ? (
+          <form className="form-stack" onSubmit={reconcile}>
+            <FormField id="reconcileNote" label={t('reconciliationNote')}>
+              <input id="reconcileNote" name="note" required className="field" />
+            </FormField>
+            <button className="btn" type="submit">
+              {t('reconcileSubmission')}
             </button>
           </form>
           ) : null}

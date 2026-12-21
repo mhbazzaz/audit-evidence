@@ -26,30 +26,46 @@ export class RagService {
 
   async ask(organizationId: string, question: string, controlId?: string, locale: Locale = 'en') {
     let documentIds: string[] | undefined;
+    let versionIds: string[] | undefined;
     if (controlId) {
-      const documents = await this.prisma.document.findMany({
+      const linked = await this.prisma.evidence.findMany({
         where: {
           organizationId,
           deletedAt: null,
-          evidence: { some: { evidence: {
-            organizationId, deletedAt: null, controls: { some: { controlId } },
-          } } },
+          currentSubmissionId: { not: null },
+          controls: { some: { controlId } },
         },
-        select: { id: true },
+        select: { currentSubmissionId: true },
       });
-      documentIds = documents.map(doc => doc.id);
-      if (!documentIds.length) return insufficientEvidenceAnswer(question, locale);
+      const submissionIds = linked.map((row) => row.currentSubmissionId).filter((id): id is string => Boolean(id));
+      const pinned = submissionIds.length
+        ? await this.prisma.evidenceSubmissionDocument.findMany({
+            where: { submissionId: { in: submissionIds }, submission: { organizationId } },
+            select: { documentId: true, documentVersionId: true },
+          })
+        : [];
+      documentIds = [...new Set(pinned.map((row) => row.documentId))];
+      versionIds = [...new Set(pinned.map((row) => row.documentVersionId))];
+      if (!documentIds.length || !versionIds.length) return insufficientEvidenceAnswer(question, locale);
     }
-    const lexical = await this.search.lexicalSearch(organizationId, question, 8, documentIds);
+    const lexical = await this.search.lexicalSearch(organizationId, question, 8, documentIds, versionIds);
     let semantic: typeof lexical;
     try {
       const vector = await this.embeddings.embed(question);
-      semantic = await this.search.semanticSearch(organizationId, vector, 8, documentIds);
+      semantic = await this.search.semanticSearch(organizationId, vector, 8, documentIds, versionIds);
     } catch {
       semantic = [];
     }
     const allowed = documentIds && new Set(documentIds);
-    const chunks = rankHybrid(lexical, semantic, 8).filter(chunk => !allowed || allowed.has(chunk.documentId));
+    let chunks = rankHybrid(lexical, semantic, 8).filter((chunk) => !allowed || allowed.has(chunk.documentId));
+    if (versionIds?.length) {
+      const versions = await this.prisma.documentVersion.findMany({
+        where: { id: { in: versionIds }, document: { organizationId, deletedAt: null } },
+        select: { documentId: true, version: true },
+      });
+      const allowedVersions = new Set(versions.map((row) => `${row.documentId}:${row.version}`));
+      chunks = chunks.filter((chunk) => allowedVersions.has(`${chunk.documentId}:${chunk.version}`));
+    }
 
     if (chunks.length === 0) {
       return insufficientEvidenceAnswer(question, locale);

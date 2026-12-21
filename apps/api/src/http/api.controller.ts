@@ -1,0 +1,434 @@
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  Patch,
+  Post,
+  Query,
+  Req,
+  Res,
+  UploadedFile,
+  UseInterceptors,
+} from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { Request, Response } from 'express';
+import { CurrentUser } from '../auth/current-user.decorator';
+import { RequirePermissions } from '../auth/permissions.decorator';
+import { AuthUser } from '../auth/auth.types';
+import { CatalogService } from '../catalog/catalog.service';
+import { DocumentsService } from '../documents/documents.service';
+import { EvidenceService } from '../evidence/evidence.service';
+import { AuditsService } from '../audits/audits.service';
+import { ComplianceService } from '../compliance/compliance.service';
+import { SearchService } from '../search/search.service';
+import { RagService } from '../ai/rag.service';
+import { NotificationsService } from '../notifications/notifications.service';
+import { AdminService } from '../admin/admin.service';
+import { AuditStatus, FindingSeverity, RemediationStatus, RequestStatus } from '@prisma/client';
+import { parsePage, pageResult } from '../common/pagination';
+import { localeFromRequest, type Locale } from '../common/locale';
+
+@ApiBearerAuth()
+@ApiTags('api')
+@Controller()
+export class ApiController {
+  constructor(
+    private readonly catalog: CatalogService,
+    private readonly documents: DocumentsService,
+    private readonly evidence: EvidenceService,
+    private readonly audits: AuditsService,
+    private readonly compliance: ComplianceService,
+    private readonly search: SearchService,
+    private readonly rag: RagService,
+    private readonly notifications: NotificationsService,
+    private readonly admin: AdminService,
+  ) {}
+
+  @Get('auth/me')
+  me(@CurrentUser() user: AuthUser) {
+    return this.catalog.me(user);
+  }
+
+  @Get('standards')
+  @RequirePermissions('control.read')
+  standards(@CurrentUser() user: AuthUser, @Query() query: { page?: string; pageSize?: string; q?: string }) {
+    return this.catalog.listStandards(user.organizationId, query);
+  }
+
+  @Get('standards/:id')
+  @RequirePermissions('control.read')
+  standard(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.catalog.getStandard(user.organizationId, id);
+  }
+
+  @Post('standards')
+  @RequirePermissions('control.manage')
+  createStandard(
+    @CurrentUser() user: AuthUser,
+    @Body() body: { code: string; name: string; version: string; description?: string },
+    @Req() req: Request,
+  ) {
+    return this.catalog.createStandard(user, body, req.ip);
+  }
+
+  @Post('standards/:id/requirements')
+  @RequirePermissions('control.manage')
+  addRequirement(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Body() body: { code: string; title: string; description?: string },
+  ) {
+    return this.catalog.addRequirement(user, id, body);
+  }
+
+  @Get('controls')
+  @RequirePermissions('control.read')
+  controls(
+    @CurrentUser() user: AuthUser,
+    @Query() query: { page?: string; pageSize?: string; q?: string; standardId?: string },
+  ) {
+    return this.catalog.listControls(user.organizationId, query);
+  }
+
+  @Get('controls/:id')
+  @RequirePermissions('control.read')
+  control(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.catalog.getControl(user.organizationId, id);
+  }
+
+  @Post('controls')
+  @RequirePermissions('control.manage')
+  createControl(
+    @CurrentUser() user: AuthUser,
+    @Body() body: { standardId: string; code: string; title: string; description?: string; requirementIds?: string[] },
+    @Req() req: Request,
+  ) {
+    return this.catalog.createControl(user, body, req.ip);
+  }
+
+  @Get('documents')
+  @RequirePermissions('document.read')
+  documentsList(@CurrentUser() user: AuthUser, @Query() query: { page?: string; pageSize?: string; q?: string; from?: string; to?: string }) {
+    return this.documents.list(user.organizationId, query);
+  }
+
+  @Get('documents/:id')
+  @RequirePermissions('document.read')
+  document(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.documents.get(user.organizationId, id);
+  }
+
+  @Post('documents')
+  @RequirePermissions('document.manage')
+  @UseInterceptors(FileInterceptor('file'))
+  upload(
+    @CurrentUser() user: AuthUser,
+    @UploadedFile() file: { originalname: string; mimetype: string; size: number; buffer: Buffer },
+    @Body('title') title: string,
+    @Req() req: Request,
+  ) {
+    return this.documents.upload(user, file, title, req.ip);
+  }
+
+  @Post('documents/:id/versions')
+  @RequirePermissions('document.manage')
+  @UseInterceptors(FileInterceptor('file'))
+  addVersion(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @UploadedFile() file: { originalname: string; mimetype: string; size: number; buffer: Buffer },
+    @Req() req: Request,
+  ) {
+    return this.documents.addVersion(user, id, file, req.ip);
+  }
+
+  @Get('documents/:id/download')
+  @RequirePermissions('document.read')
+  async download(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Query('version') version: string | undefined,
+    @Res() res: Response,
+  ) {
+    const file = await this.documents.download(user.organizationId, id, version ? Number(version) : undefined);
+    res.setHeader('Content-Type', file.version.mimeType);
+    res.setHeader('Content-Disposition', `attachment; filename="${file.version.fileName}"`);
+    res.send(file.buffer);
+  }
+
+  @Get('evidence')
+  @RequirePermissions('evidence.read')
+  evidenceList(
+    @CurrentUser() user: AuthUser,
+    @Query() query: { page?: string; pageSize?: string; q?: string; status?: string; from?: string; to?: string },
+  ) {
+    return this.evidence.list(user.organizationId, query);
+  }
+
+  @Get('evidence/:id')
+  @RequirePermissions('evidence.read')
+  evidenceItem(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.evidence.get(user.organizationId, id);
+  }
+
+  @Post('evidence')
+  @RequirePermissions('evidence.create')
+  createEvidence(
+    @CurrentUser() user: AuthUser,
+    @Body()
+    body: {
+      title: string;
+      description?: string;
+      validFrom?: string;
+      validUntil?: string;
+      controlIds?: string[];
+      documentIds?: string[];
+    },
+    @Req() req: Request,
+  ) {
+    return this.evidence.create(user, body, req.ip);
+  }
+
+  @Patch('evidence/:id')
+  @RequirePermissions('evidence.update')
+  updateEvidence(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Body() body: { title?: string; description?: string; validFrom?: string; validUntil?: string },
+  ) {
+    return this.evidence.update(user, id, body);
+  }
+
+  @Post('evidence/:id/controls')
+  @RequirePermissions('evidence.update')
+  mapControl(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() body: { controlId: string }) {
+    return this.evidence.mapControl(user, id, body.controlId);
+  }
+
+  @Post('evidence/:id/documents')
+  @RequirePermissions('evidence.update')
+  attachDocument(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() body: { documentId: string }) {
+    return this.evidence.attachDocument(user, id, body.documentId);
+  }
+
+  @Post('evidence/:id/submit')
+  @RequirePermissions('evidence.submit')
+  submit(@CurrentUser() user: AuthUser, @Param('id') id: string, @Req() req: Request) {
+    return this.evidence.submit(user, id, req.ip);
+  }
+
+  @Post('evidence/:id/approve')
+  @RequirePermissions('evidence.approve')
+  approve(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Body() body: { comment?: string },
+    @Req() req: Request,
+  ) {
+    return this.evidence.approve(user, id, body.comment, req.ip);
+  }
+
+  @Post('evidence/:id/reject')
+  @RequirePermissions('evidence.reject')
+  reject(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Body() body: { comment: string },
+    @Req() req: Request,
+  ) {
+    return this.evidence.reject(user, id, body.comment, req.ip);
+  }
+
+  @Get('audits')
+  @RequirePermissions('audit.read')
+  auditsList(@CurrentUser() user: AuthUser, @Query() query: { page?: string; pageSize?: string; q?: string; from?: string; to?: string; status?: string }) {
+    return this.audits.list(user.organizationId, query);
+  }
+
+  @Get('audits/:id')
+  @RequirePermissions('audit.read')
+  audit(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.audits.get(user.organizationId, id);
+  }
+
+  @Post('audits')
+  @RequirePermissions('audit.create')
+  createAudit(
+    @CurrentUser() user: AuthUser,
+    @Body()
+    body: { name: string; scope: string; startsOn: string; endsOn: string; standardIds?: string[]; controlIds?: string[] },
+    @Req() req: Request,
+  ) {
+    return this.audits.create(user, body, req.ip);
+  }
+
+  @Patch('audits/:id')
+  @RequirePermissions('audit.update')
+  updateAudit(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() body: { status: AuditStatus }) {
+    return this.audits.updateStatus(user, id, body.status);
+  }
+
+  @Post('audits/:id/requests')
+  @RequirePermissions('audit.update')
+  createRequest(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Body() body: { controlId: string; evidenceNeeded: string; ownerId: string; dueDate: string },
+  ) {
+    return this.audits.createRequest(user, id, body);
+  }
+
+  @Post('audit-requests/:id/comments')
+  @RequirePermissions('audit.update')
+  commentRequest(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() body: { body: string }) {
+    return this.audits.commentRequest(user, id, body.body);
+  }
+
+  @Patch('audit-requests/:id')
+  @RequirePermissions('audit.update')
+  updateRequest(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() body: { status: RequestStatus }) {
+    return this.audits.updateRequest(user, id, body.status);
+  }
+
+  @Post('audits/:id/findings')
+  @RequirePermissions('audit.update')
+  createFinding(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Body()
+    body: {
+      severity: FindingSeverity;
+      description: string;
+      recommendation: string;
+      ownerId: string;
+      dueDate: string;
+      controlId?: string;
+      evidenceId?: string;
+    },
+  ) {
+    return this.audits.createFinding(user, id, body);
+  }
+
+  @Get('findings')
+  @RequirePermissions('audit.read')
+  findings(@CurrentUser() user: AuthUser, @Query() query: { page?: string; pageSize?: string; status?: string; from?: string; to?: string }) {
+    return this.audits.listFindings(user.organizationId, query);
+  }
+
+  @Get('findings/:id')
+  @RequirePermissions('audit.read')
+  finding(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.audits.getFinding(user.organizationId, id);
+  }
+
+  @Post('findings/:id/remediations')
+  @RequirePermissions('audit.update')
+  createRemediation(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Body() body: { action: string; ownerId: string; dueDate: string },
+  ) {
+    return this.audits.createRemediation(user, id, body);
+  }
+
+  @Patch('remediations/:id')
+  @RequirePermissions('audit.update')
+  updateRemediation(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Body() body: { status?: RemediationStatus; evidenceId?: string },
+  ) {
+    return this.audits.updateRemediation(user, id, body);
+  }
+
+  @Get('compliance/dashboard')
+  @RequirePermissions('control.read')
+  dashboard(@CurrentUser() user: AuthUser, @Req() req: Request & { locale?: Locale }) {
+    return this.compliance.dashboard(user.organizationId, undefined, localeFromRequest(req));
+  }
+
+  @Get('search')
+  @RequirePermissions('search.read')
+  async searchEvidence(
+    @CurrentUser() user: AuthUser,
+    @Query() query: { q?: string; page?: string; pageSize?: string },
+  ) {
+    const { page, pageSize, skip } = parsePage(query);
+    const matches = await this.search.lexicalSearch(user.organizationId, query.q ?? '', 100);
+    return { ...pageResult(matches.slice(skip, skip + pageSize), matches.length, page, pageSize), query: query.q ?? '' };
+  }
+
+  @Post('ai/ask')
+  @RequirePermissions('ai.use')
+  ask(
+    @CurrentUser() user: AuthUser,
+    @Body() body: { question: string; controlId?: string },
+    @Req() req: Request & { locale?: Locale },
+  ) {
+    return this.rag.ask(user.organizationId, body.question, body.controlId, localeFromRequest(req));
+  }
+
+  @Post('ai/controls/:id/analyze')
+  @RequirePermissions('ai.use')
+  analyze(@CurrentUser() user: AuthUser, @Param('id') id: string, @Req() req: Request & { locale?: Locale }) {
+    return this.rag.analyzeControl(user.organizationId, id, localeFromRequest(req));
+  }
+
+  @Get('notifications')
+  notificationsList(@CurrentUser() user: AuthUser, @Req() req: Request & { locale?: Locale }) {
+    return this.notifications.list(user.organizationId, user.id, localeFromRequest(req));
+  }
+
+  @Post('notifications/:id/read')
+  readNotification(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.notifications.markRead(user.organizationId, user.id, id);
+  }
+
+  @Get('reports/readiness')
+  @RequirePermissions('report.generate')
+  readiness(@CurrentUser() user: AuthUser, @Req() req: Request & { locale?: Locale }) {
+    return this.compliance.dashboard(user.organizationId, undefined, localeFromRequest(req));
+  }
+
+  @Get('reports/analytics')
+  @RequirePermissions('report.generate')
+  analytics(
+    @CurrentUser() user: AuthUser,
+    @Query() query: { from?: string; to?: string },
+    @Req() req: Request & { locale?: Locale },
+  ) {
+    return this.compliance.dashboard(user.organizationId, query, localeFromRequest(req));
+  }
+
+  @Get('admin/users')
+  @RequirePermissions('admin.manage')
+  users(@CurrentUser() user: AuthUser) {
+    return this.admin.users(user.organizationId);
+  }
+
+  @Get('admin/roles')
+  @RequirePermissions('admin.manage')
+  roles(@CurrentUser() user: AuthUser) {
+    return this.admin.roles(user.organizationId);
+  }
+
+  @Patch('admin/users/:id/roles')
+  @RequirePermissions('admin.manage')
+  setRoles(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() body: { roleIds: string[] }) {
+    return this.admin.setRoles(user, id, body.roleIds);
+  }
+
+  @Get('admin/audit-logs')
+  @RequirePermissions('admin.manage')
+  auditLogs(@CurrentUser() user: AuthUser, @Query() query: { page?: string; pageSize?: string }) {
+    return this.admin.auditLogs(user.organizationId, query);
+  }
+
+  @Post('admin/reindex')
+  @RequirePermissions('admin.manage')
+  reindex(@CurrentUser() user: AuthUser) {
+    return this.admin.reindex(user.organizationId);
+  }
+}

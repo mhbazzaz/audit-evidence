@@ -1,0 +1,58 @@
+export type PermissionCode =
+  | 'evidence.read'
+  | 'evidence.create'
+  | 'evidence.update'
+  | 'evidence.submit'
+  | 'evidence.approve'
+  | 'evidence.reject'
+  | 'audit.read'
+  | 'audit.create'
+  | 'audit.update'
+  | 'control.read'
+  | 'control.manage'
+  | 'document.read'
+  | 'document.manage'
+  | 'report.generate'
+  | 'admin.manage'
+  | 'search.read'
+  | 'ai.use';
+
+export type Me = {
+  id: string;
+  displayName: string;
+  email: string;
+  organization: { name: string };
+  permissions: string[];
+};
+
+export const PAGE_PERMISSION: Record<string, PermissionCode> = {
+  '/': 'control.read',
+  '/audits': 'audit.read',
+  '/evidence': 'evidence.read',
+  '/documents': 'document.read',
+  '/controls': 'control.read',
+  '/standards': 'control.read',
+  '/compliance': 'control.read',
+  '/findings': 'audit.read',
+  '/assistant': 'ai.use',
+  '/reports': 'report.generate',
+  '/admin': 'admin.manage',
+  '/search': 'search.read',
+};
+
+export function can(permissions: string[] | undefined, code: PermissionCode | PermissionCode[]) {
+  if (!permissions) return false;
+  const needed = Array.isArray(code) ? code : [code];
+  return needed.every((item) => permissions.includes(item));
+}
+
+export function permissionForPath(pathname: string): PermissionCode | null {
+  if (PAGE_PERMISSION[pathname]) return PAGE_PERMISSION[pathname];
+  const root = `/${pathname.split('/').filter(Boolean)[0] ?? ''}`;
+  return PAGE_PERMISSION[root] ?? null;
+}
+
+export function isPermissionError(error: unknown) {
+  const message = error instanceof Error ? error.message : String(error ?? '');
+  return /permission|مجوز/i.test(message);
+}

@@ -1,0 +1,92 @@
+{
+  "realm": "aem",
+  "enabled": true,
+  "sslRequired": "none",
+  "registrationAllowed": false,
+  "loginWithEmailAllowed": true,
+  "duplicateEmailsAllowed": false,
+  "resetPasswordAllowed": false,
+  "editUsernameAllowed": false,
+  "bruteForceProtected": true,
+  "accessTokenLifespan": 900,
+  "ssoSessionIdleTimeout": 1800,
+  "clients": [
+    {
+      "clientId": "aem-web",
+      "name": "AI Audit Evidence Manager",
+      "enabled": true,
+      "publicClient": true,
+      "directAccessGrantsEnabled": true,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "serviceAccountsEnabled": false,
+      "redirectUris": [
+        "http://localhost:5173/*",
+        "http://localhost:4173/*"
+      ],
+      "webOrigins": [
+        "http://localhost:5173",
+        "http://localhost:4173"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://localhost:5173/*"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience-aem-api",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.custom.audience": "aem-api",
+            "id.token.claim": "false",
+            "access.token.claim": "true"
+          }
+        }
+      ]
+    }
+  ],
+  "users": [
+    {
+      "id": "11111111-1111-1111-1111-111111111111",
+      "username": "admin",
+      "enabled": true,
+      "email": "admin@demobank.example",
+      "emailVerified": true,
+      "firstName": "Nadia",
+      "lastName": "Rahman",
+      "credentials": [{ "type": "password", "value": "Admin123!", "temporary": false }]
+    },
+    {
+      "id": "22222222-2222-2222-2222-222222222222",
+      "username": "auditor",
+      "enabled": true,
+      "email": "auditor@demobank.example",
+      "emailVerified": true,
+      "firstName": "Leila",
+      "lastName": "Haddad",
+      "credentials": [{ "type": "password", "value": "Auditor123!", "temporary": false }]
+    },
+    {
+      "id": "33333333-3333-3333-3333-333333333333",
+      "username": "reviewer",
+      "enabled": true,
+      "email": "reviewer@demobank.example",
+      "emailVerified": true,
+      "firstName": "Omar",
+      "lastName": "Farouk",
+      "credentials": [{ "type": "password", "value": "Reviewer123!", "temporary": false }]
+    },
+    {
+      "id": "44444444-4444-4444-4444-444444444444",
+      "username": "owner",
+      "enabled": true,
+      "email": "owner@demobank.example",
+      "emailVerified": true,
+      "firstName": "Samira",
+      "lastName": "Nouri",
+      "credentials": [{ "type": "password", "value": "Owner123!", "temporary": false }]
+    }
+  ]
+}

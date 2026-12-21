@@ -1,0 +1,158 @@
+import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
+import { api } from '../lib/api';
+import { sentenceCase, type Analytics } from '../lib/analytics';
+import { ActivityLine, ColumnChart, GroupedBars, HorizontalBars, LollipopChart, Metric, StackedStatus } from '../components/charts';
+import { todayIso } from '../lib/dates';
+import { DateInput, Empty, ErrorText, FilterBar, FilterField, LoadingBlock, PageHeader, Table } from '../components/ui';
+import { useI18n } from '../i18n/I18nProvider';
+
+function daysUntil(value: string | null) {
+  if (!value) return 0;
+  return Math.max(0, Math.ceil((new Date(value).getTime() - Date.now()) / (24 * 60 * 60 * 1000)));
+}
+
+export function ReportsPage() {
+  const { t, formatDate } = useI18n();
+  const [from, setFrom] = useState(() => todayIso(-13));
+  const [to, setTo] = useState(() => todayIso());
+  const query = useQuery({
+    queryKey: ['report', from, to],
+    queryFn: () => api<Analytics>(`/reports/analytics${from || to ? `?${new URLSearchParams({ ...(from ? { from } : {}), ...(to ? { to } : {}) })}` : ''}`),
+  });
+  if (query.isLoading) return <LoadingBlock label={t('loadingReport')} />;
+  if (query.error) return <ErrorText error={query.error} />;
+  const report = query.data!;
+  const readiness = report.readinessPercent === null ? t('nA') : `${report.readinessPercent}%`;
+  return (
+    <div>
+      <PageHeader
+        title={t('reportTitle')}
+        scope={t('reportScope')}
+        actions={
+          <button className="btn no-print" type="button" onClick={() => window.print()}>
+            {t('printReport')}
+          </button>
+        }
+      />
+      <FilterBar>
+        <FilterField label={t('activityFrom')}>
+          <DateInput value={from} onChange={(event) => setFrom(event.target.value)} />
+        </FilterField>
+        <FilterField label={t('activityTo')}>
+          <DateInput value={to} onChange={(event) => setTo(event.target.value)} />
+        </FilterField>
+        <button
+          className="btn"
+          type="button"
+          onClick={() => {
+            setFrom(todayIso(-13));
+            setTo(todayIso());
+          }}
+        >
+          {t('clearDates')}
+        </button>
+      </FilterBar>
+      <p className="report-lead">
+        {t('reportLead', { covered: report.covered, applicable: report.applicable, readiness })}
+      </p>
+      <p className="formula">{sentenceCase(report.formula)}</p>
+      <div className="metric-row">
+        <Metric label={t('covered')} value={`${report.covered} / ${report.applicable}`} tone="ok" />
+        <Metric label={t('readiness')} value={readiness} tone="action" />
+        <Metric label={t('pendingReviews')} value={report.pendingReviews} tone="gold" />
+        <Metric label={t('openFindings')} value={report.openFindings} tone="gold" />
+      </div>
+      <h3 className="report-section">{t('coverage')}</h3>
+      <div className="chart-grid">
+        <GroupedBars
+          title={t('coverageByStandard')}
+          scope={t('coverageScope')}
+          rows={report.coverageByStandard.map((row) => ({
+            label: `${row.code}, ${row.name}`,
+            covered: row.covered,
+            applicable: row.applicable,
+          }))}
+        />
+        <ColumnChart
+          title={t('gapByStandard')}
+          scope={t('gapScope')}
+          tone="var(--gold)"
+          rows={report.coverageByStandard.map((row) => ({
+            key: row.code,
+            label: row.code,
+            count: Math.max(0, row.applicable - row.covered),
+          }))}
+        />
+      </div>
+      <h3 className="report-section">{t('reviewAndFindings')}</h3>
+      <div className="chart-grid">
+        <ColumnChart title={t('evidenceByStatus')} scope={t('lifecycle')} rows={report.evidenceByStatus} />
+        <StackedStatus title={t('findingsByStatus')} scope={t('findingsRemediation')} rows={report.findingsByStatus ?? []} />
+      </div>
+      <div className="chart-grid">
+        <LollipopChart title={t('findingsBySeverity')} scope={t('allFindings')} rows={report.findingsBySeverity} />
+        <ColumnChart title={t('auditsByStatus')} scope={t('engagements')} rows={report.auditsByStatus} />
+      </div>
+      <h3 className="report-section">{t('ledgerWork')}</h3>
+      <div className="chart-grid">
+        <StackedStatus title={t('documentsByStatus')} scope={t('processingState')} rows={report.documentsByStatus} />
+        <ColumnChart title={t('remediationByStatus')} scope={t('actionsOnFindings')} rows={report.remediationsByStatus} />
+      </div>
+      <h3 className="report-section">{t('activity')}</h3>
+      <div className="chart-grid">
+        <ActivityLine title={t('activitySelected')} scope={t('recordedEvents')} points={report.activityByDay} />
+        {report.expiringSoon.length === 0 ? (
+          <section className="chart-card">
+            <h3>{t('expiring30')}</h3>
+            <p className="scope">{t('daysRemaining')}</p>
+            <p className="text-[var(--muted)]">{t('noneExpiring')}</p>
+          </section>
+        ) : (
+          <HorizontalBars
+            title={t('expiring30')}
+            scope={t('daysRemaining')}
+            tone="var(--gold)"
+            rows={report.expiringSoon.map((item) => ({
+              label: item.title,
+              value: daysUntil(item.validUntil),
+              max: 30,
+            }))}
+          />
+        )}
+      </div>
+      <h3 className="section-title">{t('gapList')}</h3>
+      {report.missingControls.length === 0 ? (
+        <Empty title={t('noGap')} />
+      ) : (
+        <Table headers={[t('control'), t('title'), t('standard')]}>
+          {report.missingControls.map((control) => (
+            <tr key={control.id} className="border-b border-[var(--rule)]">
+              <td>
+                <Link to={`/controls/${control.id}`}>{control.code}</Link>
+              </td>
+              <td>{control.title}</td>
+              <td>{control.standard}</td>
+            </tr>
+          ))}
+        </Table>
+      )}
+      <h3 className="section-title mt-6">{t('expiredEvidence')}</h3>
+      {report.expiredEvidence.length === 0 ? (
+        <Empty title={t('noExpired')} />
+      ) : (
+        <Table headers={[t('evidence'), t('validUntil')]}>
+          {report.expiredEvidence.map((item) => (
+            <tr key={item.id} className="border-b border-[var(--rule)]">
+              <td>
+                <Link to={`/evidence/${item.id}`}>{item.title}</Link>
+              </td>
+              <td className="measured">{item.validUntil ? formatDate(item.validUntil) : '—'}</td>
+            </tr>
+          ))}
+        </Table>
+      )}
+    </div>
+  );
+}

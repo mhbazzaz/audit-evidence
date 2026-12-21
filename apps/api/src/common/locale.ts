@@ -1,0 +1,86 @@
+export type Locale = 'en' | 'fa';
+
+const FA_MESSAGES: Record<string, string> = {
+  'A record with this code already exists': 'رکوردی با این کد از قبل وجود دارد',
+  'A standard with this code and version already exists': 'استانداردی با این کد و نسخه از قبل وجود دارد',
+  'A requirement with this code already exists on the standard': 'الزامی با این کد روی این استاندارد از قبل وجود دارد',
+  'A control with this code already exists on the standard': 'کنترلی با این کد روی این استاندارد از قبل وجود دارد',
+  'Session expired': 'نشست منقضی شده است',
+  'Unexpected server error': 'خطای غیرمنتظره سرور',
+  'Request failed': 'درخواست ناموفق بود',
+  'Authentication required': 'ورود لازم است',
+  'Invalid token': 'توکن نامعتبر است',
+  'Token subject missing': 'موضوع توکن موجود نیست',
+  'User is not provisioned': 'کاربر در سامانه ثبت نشده است',
+  'You do not have permission to perform this action': 'برای این کار مجوز ندارید',
+  'Audit not found': 'ممیزی پیدا نشد',
+  'Audit request not found': 'درخواست ممیزی پیدا نشد',
+  'Finding not found': 'یافته پیدا نشد',
+  'Remediation not found': 'اقدام اصلاحی پیدا نشد',
+  'Document not found': 'سند پیدا نشد',
+  'Version not found': 'نسخه پیدا نشد',
+  'Evidence not found': 'شواهد پیدا نشد',
+  'Control not found': 'کنترل پیدا نشد',
+  'Standard not found': 'استاندارد پیدا نشد',
+  'User not found': 'کاربر پیدا نشد',
+  'File failed malware scanning': 'فایل در بررسی بدافزار رد شد',
+  'Only draft or rejected evidence can be edited': 'فقط شواهد پیش‌نویس یا ردشده قابل ویرایش است',
+  'Evidence is not under review': 'این شواهد در حال بررسی نیست',
+  'A rejection comment is required': 'توضیح رد الزامی است',
+  'File name is not allowed': 'نام فایل مجاز نیست',
+  'File is empty': 'فایل خالی است',
+  'File type is not supported': 'نوع فایل پشتیبانی نمی‌شود',
+  'File extension does not match the declared type': 'پسوند فایل با نوع اعلام‌شده هم‌خوان نیست',
+  'Only draft evidence can be submitted': 'فقط شواهد پیش‌نویس قابل ارسال است',
+  'Map the evidence to at least one control before submitting': 'پیش از ارسال، شواهد را حداقل به یک کنترل نگاشت کنید',
+  'Attach at least one document before submitting': 'پیش از ارسال، حداقل یک سند پیوست کنید',
+  'Audit evidence requested': 'شواهد ممیزی درخواست شد',
+  'Evidence ready for review': 'شواهد آماده بررسی است',
+  'Evidence approved': 'شواهد تأیید شد',
+  'Evidence rejected': 'شواهد رد شد',
+};
+
+export const FORMULA_EN =
+  'covered controls / applicable active controls. A control is covered when it has at least one approved evidence item that is still in date.';
+export const FORMULA_FA =
+  'کنترل‌های پوشش‌داده‌شده تقسیم بر کنترل‌های فعال قابل‌اعمال. یک کنترل وقتی پوشش داده می‌شود که حداقل یک شواهد تأییدشده و هنوز معتبر داشته باشد.';
+
+export function parseLocale(header?: string | string[]): Locale {
+  const raw = Array.isArray(header) ? header[0] : header;
+  if (!raw) return 'en';
+  const value = raw.toLowerCase();
+  if (value.includes('fa') || value.includes('persian')) return 'fa';
+  return 'en';
+}
+
+export function localeFromRequest(req: { headers?: Record<string, string | string[] | undefined>; locale?: Locale }): Locale {
+  if (req.locale) return req.locale;
+  const headers = req.headers ?? {};
+  return parseLocale(headers['x-language'] ?? headers['accept-language']);
+}
+
+export function translateMessage(message: string | string[], locale: Locale): string | string[] {
+  if (locale === 'en') return message;
+  if (Array.isArray(message)) return message.map((item) => translateOne(item, locale));
+  return translateOne(message, locale);
+}
+
+function translateOne(message: string, locale: Locale): string {
+  if (locale === 'en') return message;
+  if (FA_MESSAGES[message]) return FA_MESSAGES[message];
+  const unique = message.match(/^A record with this (.+) already exists$/);
+  if (unique) return `رکوردی با این ${unique[1]} از قبل وجود دارد`;
+  const size = message.match(/^File exceeds the (\d+) byte limit$/);
+  if (size) return `حجم فایل از سقف ${size[1]} بایت بیشتر است`;
+  const move = message.match(/^Evidence cannot move from (.+) to (.+)$/);
+  if (move) return `شواهد نمی‌تواند از ${move[1]} به ${move[2]} برود`;
+  return message;
+}
+
+export function translateFormula(locale: Locale): string {
+  return locale === 'fa' ? FORMULA_FA : FORMULA_EN;
+}
+
+export function translateNotificationTitle(title: string, locale: Locale): string {
+  return locale === 'fa' ? (FA_MESSAGES[title] ?? title) : title;
+}

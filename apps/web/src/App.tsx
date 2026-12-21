@@ -1,0 +1,84 @@
+import type { ReactNode } from 'react';
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { getToken } from './lib/api';
+import { permissionForPath } from './lib/access';
+import { useAccess } from './lib/useAccess';
+import { LoadingBlock } from './components/ui';
+import { useI18n } from './i18n/I18nProvider';
+import { Shell } from './layout/Shell';
+import { LoginPage } from './pages/LoginPage';
+import { DashboardPage } from './pages/DashboardPage';
+import { StandardsPage } from './pages/StandardsPage';
+import { ControlsPage } from './pages/ControlsPage';
+import { ControlDetailPage } from './pages/ControlDetailPage';
+import { DocumentsPage } from './pages/DocumentsPage';
+import { DocumentDetailPage } from './pages/DocumentDetailPage';
+import { EvidencePage } from './pages/EvidencePage';
+import { EvidenceDetailPage } from './pages/EvidenceDetailPage';
+import { AuditsPage } from './pages/AuditsPage';
+import { AuditDetailPage } from './pages/AuditDetailPage';
+import { FindingsPage } from './pages/FindingsPage';
+import { FindingDetailPage } from './pages/FindingDetailPage';
+import { CompliancePage } from './pages/CompliancePage';
+import { AssistantPage } from './pages/AssistantPage';
+import { ReportsPage } from './pages/ReportsPage';
+import { AdminPage } from './pages/AdminPage';
+import { SearchPage } from './pages/SearchPage';
+
+function RequireAuth({ children }: { children: ReactNode }) {
+  if (!getToken()) return <Navigate to="/login" replace />;
+  return children;
+}
+
+function RequireAccess({ children }: { children: ReactNode }) {
+  const location = useLocation();
+  const { t } = useI18n();
+  const access = useAccess();
+  const needed = permissionForPath(location.pathname);
+  if (!access.ready) return <LoadingBlock label={t('loadingReadiness')} />;
+  if (needed && !access.can(needed)) {
+    const fallback = Object.entries({
+      '/': 'control.read',
+      '/evidence': 'evidence.read',
+      '/documents': 'document.read',
+      '/audits': 'audit.read',
+      '/controls': 'control.read',
+    } as const).find(([, code]) => access.can(code))?.[0];
+    return <Navigate to={fallback ?? '/login'} replace />;
+  }
+  return children;
+}
+
+export default function App() {
+  return (
+    <Routes>
+      <Route path="/login" element={<LoginPage />} />
+      <Route
+        path="/"
+        element={
+          <RequireAuth>
+            <Shell />
+          </RequireAuth>
+        }
+      >
+        <Route index element={<RequireAccess><DashboardPage /></RequireAccess>} />
+        <Route path="standards" element={<RequireAccess><StandardsPage /></RequireAccess>} />
+        <Route path="controls" element={<RequireAccess><ControlsPage /></RequireAccess>} />
+        <Route path="controls/:id" element={<RequireAccess><ControlDetailPage /></RequireAccess>} />
+        <Route path="documents" element={<RequireAccess><DocumentsPage /></RequireAccess>} />
+        <Route path="documents/:id" element={<RequireAccess><DocumentDetailPage /></RequireAccess>} />
+        <Route path="evidence" element={<RequireAccess><EvidencePage /></RequireAccess>} />
+        <Route path="evidence/:id" element={<RequireAccess><EvidenceDetailPage /></RequireAccess>} />
+        <Route path="audits" element={<RequireAccess><AuditsPage /></RequireAccess>} />
+        <Route path="audits/:id" element={<RequireAccess><AuditDetailPage /></RequireAccess>} />
+        <Route path="findings" element={<RequireAccess><FindingsPage /></RequireAccess>} />
+        <Route path="findings/:id" element={<RequireAccess><FindingDetailPage /></RequireAccess>} />
+        <Route path="compliance" element={<RequireAccess><CompliancePage /></RequireAccess>} />
+        <Route path="assistant" element={<RequireAccess><AssistantPage /></RequireAccess>} />
+        <Route path="reports" element={<RequireAccess><ReportsPage /></RequireAccess>} />
+        <Route path="admin" element={<RequireAccess><AdminPage /></RequireAccess>} />
+        <Route path="search" element={<RequireAccess><SearchPage /></RequireAccess>} />
+      </Route>
+    </Routes>
+  );
+}

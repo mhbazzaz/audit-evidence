@@ -44,3 +44,9 @@ export function validateUpload(input: {
 export function needsOcr(mimeType: string): boolean {
   return mimeType.startsWith('image/');
 }
+
+export function uploadLimit() {
+  const size = Number(process.env.MAX_UPLOAD_BYTES ?? 26214400);
+  if (!Number.isSafeInteger(size) || size <= 0) throw new Error('Invalid MAX_UPLOAD_BYTES');
+  return size;
+}

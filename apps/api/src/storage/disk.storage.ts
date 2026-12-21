@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile } from 'fs/promises';
+import { mkdir, unlink, readFile, writeFile } from 'fs/promises';
 import { dirname, join } from 'path';
 import { StorageProvider } from './storage.provider';
 
@@ -13,6 +13,10 @@ export class DiskStorage implements StorageProvider {
     const path = join(this.root, key);
     await mkdir(dirname(path), { recursive: true });
     await writeFile(path, body);
+  }
+
+  async remove(key: string) {
+    await unlink(join(this.root, key));
   }
 
   async get(key: string) {

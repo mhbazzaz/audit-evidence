@@ -1,3 +1,4 @@
+import { requireReferences } from '../common/references';
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../common/prisma.service';
@@ -137,6 +138,9 @@ export class CatalogService {
     ip?: string,
   ) {
     await this.getStandard(user.organizationId, body.standardId);
+    await requireReferences(body.requirementIds ?? [], ids =>
+      this.prisma.requirement.count({ where: { id: { in: ids }, standardId: body.standardId } }),
+    );
     const control = await this.createOrConflict(
       () =>
         this.prisma.control.create({

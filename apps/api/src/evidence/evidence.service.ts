@@ -1,8 +1,9 @@
+import { requireReferences } from '../common/references';
 import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
-import { EvidenceStatus } from '@prisma/client';
+import { EvidenceStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../common/prisma.service';
 import { parsePage, pageResult } from '../common/pagination';
-import { endOfLocalDay, startOfLocalDay } from '../common/dates';
+import { evidenceDates, endOfLocalDay, startOfLocalDay } from '../common/dates';
 import { assertTransition, canSubmit } from '../domain/evidence-lifecycle';
 import { AuditLogService } from '../audit-log/audit-log.service';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -80,14 +81,19 @@ export class EvidenceService {
     },
     ip?: string,
   ) {
+    await requireReferences(body.controlIds ?? [], ids =>
+      this.prisma.control.count({ where: { id: { in: ids }, organizationId: user.organizationId } }),
+    );
+    await requireReferences(body.documentIds ?? [], ids =>
+      this.prisma.document.count({ where: { id: { in: ids }, organizationId: user.organizationId, deletedAt: null } }),
+    );
     const evidence = await this.prisma.evidence.create({
       data: {
         organizationId: user.organizationId,
         title: body.title,
         description: body.description,
         ownerId: user.id,
-        validFrom: body.validFrom ? new Date(body.validFrom) : undefined,
-        validUntil: body.validUntil ? new Date(body.validUntil) : undefined,
+        ...evidenceDates(body),
         controls: body.controlIds?.length
           ? { create: body.controlIds.map((controlId) => ({ controlId })) }
           : undefined,
@@ -119,12 +125,11 @@ export class EvidenceService {
       throw new BadRequestException('Only draft or rejected evidence can be edited');
     }
     await this.prisma.evidence.update({
-      where: { id },
+      where: { id, organizationId: user.organizationId, status: current.status, deletedAt: null },
       data: {
         title: body.title,
         description: body.description,
-        validFrom: body.validFrom ? new Date(body.validFrom) : undefined,
-        validUntil: body.validUntil ? new Date(body.validUntil) : undefined,
+        ...evidenceDates(body, current),
         status: current.status === 'REJECTED' ? 'DRAFT' : current.status,
       },
     });
@@ -166,8 +171,10 @@ export class EvidenceService {
     });
     if (!check.ok) throw new BadRequestException(check.reason);
     assertTransition(current.status, 'SUBMITTED');
-    await this.transition(user, current.id, current.status, 'SUBMITTED', 'Submitted for review');
-    await this.transition(user, current.id, 'SUBMITTED', 'UNDER_REVIEW', 'Moved to review');
+    await this.prisma.$transaction(async tx => {
+      await this.transition(tx, user, id, 'DRAFT', 'SUBMITTED', 'Submitted for review');
+      await this.transition(tx, user, id, 'SUBMITTED', 'UNDER_REVIEW', 'Moved to review');
+    });
     await this.workflows.start({
       organizationId: user.organizationId,
       type: 'evidence-approval',
@@ -203,11 +210,9 @@ export class EvidenceService {
   async approve(user: AuthUser, id: string, comment?: string, ip?: string) {
     const current = await this.get(user.organizationId, id);
     if (current.status !== 'UNDER_REVIEW') throw new BadRequestException('Evidence is not under review');
-    await this.transition(user, id, 'UNDER_REVIEW', 'APPROVED', comment ?? 'Approved');
-    await this.prisma.evidence.update({
-      where: { id },
-      data: { reviewedAt: new Date(), reviewedById: user.id, reviewComment: comment },
-    });
+    await this.prisma.$transaction(tx =>
+      this.transition(tx, user, id, 'UNDER_REVIEW', 'APPROVED', comment ?? 'Approved', comment),
+    );
     await this.workflows.advance({
       organizationId: user.organizationId,
       type: 'evidence-approval',
@@ -238,11 +243,9 @@ export class EvidenceService {
     const current = await this.get(user.organizationId, id);
     if (current.status !== 'UNDER_REVIEW') throw new BadRequestException('Evidence is not under review');
     if (!comment?.trim()) throw new BadRequestException('A rejection comment is required');
-    await this.transition(user, id, 'UNDER_REVIEW', 'REJECTED', comment);
-    await this.prisma.evidence.update({
-      where: { id },
-      data: { reviewedAt: new Date(), reviewedById: user.id, reviewComment: comment },
-    });
+    await this.prisma.$transaction(tx =>
+      this.transition(tx, user, id, 'UNDER_REVIEW', 'REJECTED', comment, comment),
+    );
     await this.workflows.advance({
       organizationId: user.organizationId,
       type: 'evidence-approval',
@@ -277,28 +280,44 @@ export class EvidenceService {
         deletedAt: null,
       },
     });
+    let expired = 0;
     for (const item of items) {
-      await this.prisma.evidence.update({ where: { id: item.id }, data: { status: 'EXPIRED' } });
-      await this.prisma.evidenceHistory.create({
-        data: { evidenceId: item.id, fromStatus: 'APPROVED', toStatus: 'EXPIRED', comment: 'Validity ended' },
+      expired += await this.prisma.$transaction(async tx => {
+        const result = await tx.evidence.updateMany({
+          where: { id: item.id, organizationId, status: 'APPROVED', deletedAt: null, validUntil: { lt: new Date() } },
+          data: { status: 'EXPIRED' },
+        });
+        if (!result.count) return 0;
+        await tx.evidenceHistory.create({
+          data: { evidenceId: item.id, fromStatus: 'APPROVED', toStatus: 'EXPIRED', comment: 'Validity ended' },
+        });
+        return 1;
       });
     }
-    return { expired: items.length };
+    return { expired };
   }
 
   private async transition(
+    tx: Prisma.TransactionClient,
     user: AuthUser,
     id: string,
     from: EvidenceStatus,
     to: EvidenceStatus,
     comment: string,
+    reviewComment?: string,
   ) {
     assertTransition(from, to);
-    await this.prisma.evidence.update({
-      where: { id },
-      data: { status: to, submittedAt: to === 'SUBMITTED' ? new Date() : undefined },
+    const reviewed = to === 'APPROVED' || to === 'REJECTED';
+    const result = await tx.evidence.updateMany({
+      where: { id, organizationId: user.organizationId, status: from, deletedAt: null },
+      data: {
+        status: to,
+        submittedAt: to === 'SUBMITTED' ? new Date() : undefined,
+        ...(reviewed ? { reviewedAt: new Date(), reviewedById: user.id, reviewComment: reviewComment ?? null } : {}),
+      },
     });
-    await this.prisma.evidenceHistory.create({
+    if (!result.count) throw new BadRequestException('Evidence status changed. Reload and retry.');
+    await tx.evidenceHistory.create({
       data: { evidenceId: id, fromStatus: from, toStatus: to, actorId: user.id, comment },
     });
   }

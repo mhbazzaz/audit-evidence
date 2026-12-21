@@ -26,8 +26,20 @@ export async function extractText(
     return { text, pageCount: workbook.SheetNames.length };
   }
   if (mimeType === 'application/vnd.openxmlformats-officedocument.presentationml.presentation') {
-    const text = buffer.toString('utf8').replace(/[^ -~\n\r\t]/g, ' ');
-    return { text, pageCount: null };
+    const { default: JSZip } = await import('jszip');
+    const { DOMParser } = await import('@xmldom/xmldom');
+    const archive = await JSZip.loadAsync(buffer);
+    const slides = archive.file(/^ppt\/slides\/slide\d+\.xml$/);
+    if (!slides.length) throw new Error('No PowerPoint slides found');
+    slides.sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true }));
+    const pages: string[] = [];
+    for (const slide of slides) {
+      const xml = await slide.async('string');
+      const doc = new DOMParser().parseFromString(xml, 'application/xml');
+      const runs = doc.getElementsByTagNameNS('*', 't');
+      pages.push(Array.from(runs, node => node.textContent).join(' '));
+    }
+    return { text: pages.join('\n'), pageCount: pages.length };
   }
   if (needsOcr(mimeType)) {
     const text = await ocr.recognize(buffer, mimeType);
@@ -37,6 +49,9 @@ export async function extractText(
 }
 
 export function chunkText(text: string, size = 900, overlap = 120): string[] {
+  if (!Number.isInteger(size) || !Number.isInteger(overlap) || overlap < 0 || size <= overlap) {
+    throw new RangeError('Chunk size must exceed the non-negative overlap');
+  }
   const normalized = text.replace(/\s+/g, ' ').trim();
   if (!normalized) return [];
   const chunks: string[] = [];

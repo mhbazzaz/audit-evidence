@@ -26,6 +26,10 @@ export class MinioStorage implements StorageProvider {
     await this.client.putObject(this.bucket, key, body, body.length, { 'Content-Type': mimeType });
   }
 
+  async remove(key: string) {
+    await this.client.removeObject(this.bucket, key);
+  }
+
   async get(key: string) {
     const stream = await this.client.getObject(this.bucket, key);
     const chunks: Buffer[] = [];

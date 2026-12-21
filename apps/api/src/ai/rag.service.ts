@@ -1,3 +1,4 @@
+import { isApprovedAndCurrent } from '../domain/compliance';
 import { Inject, Injectable } from '@nestjs/common';
 import { PrismaService } from '../common/prisma.service';
 import {
@@ -24,31 +25,31 @@ export class RagService {
   ) {}
 
   async ask(organizationId: string, question: string, controlId?: string, locale: Locale = 'en') {
-    const lexical = await this.search.lexicalSearch(organizationId, question, 8);
-    let semantic: typeof lexical;
-    try {
-      const vector = await this.embeddings.embed(question);
-      semantic = await this.search.semanticSearch(organizationId, vector, 8);
-    } catch {
-      semantic = [];
-    }
-    let chunks = rankHybrid(lexical, semantic, 8);
-
+    let documentIds: string[] | undefined;
     if (controlId) {
-      const mapped = await this.prisma.evidence.findMany({
+      const documents = await this.prisma.document.findMany({
         where: {
           organizationId,
           deletedAt: null,
-          controls: { some: { controlId } },
+          evidence: { some: { evidence: {
+            organizationId, deletedAt: null, controls: { some: { controlId } },
+          } } },
         },
-        include: { documents: true },
+        select: { id: true },
       });
-      const allowed = new Set(mapped.flatMap((item) => item.documents.map((doc) => doc.documentId)));
-      if (allowed.size > 0) {
-        const filtered = chunks.filter((chunk) => allowed.has(chunk.documentId));
-        if (filtered.length > 0) chunks = filtered;
-      }
+      documentIds = documents.map(doc => doc.id);
+      if (!documentIds.length) return insufficientEvidenceAnswer(question, locale);
     }
+    const lexical = await this.search.lexicalSearch(organizationId, question, 8, documentIds);
+    let semantic: typeof lexical;
+    try {
+      const vector = await this.embeddings.embed(question);
+      semantic = await this.search.semanticSearch(organizationId, vector, 8, documentIds);
+    } catch {
+      semantic = [];
+    }
+    const allowed = documentIds && new Set(documentIds);
+    const chunks = rankHybrid(lexical, semantic, 8).filter(chunk => !allowed || allowed.has(chunk.documentId));
 
     if (chunks.length === 0) {
       return insufficientEvidenceAnswer(question, locale);
@@ -84,7 +85,11 @@ export class RagService {
       },
     });
     if (!control) return null;
-    const approved = control.evidence.filter((item) => item.evidence.status === 'APPROVED');
+    const now = new Date();
+    const approved = control.evidence.filter(({ evidence }) =>
+      !evidence.deletedAt && evidence.organizationId === organizationId &&
+      isApprovedAndCurrent(evidence.status, evidence.validUntil, now, evidence.validFrom),
+    );
     const question =
       locale === 'fa'
         ? `کنترل ${control.code} ${control.title} را تحلیل کن. کدام شواهد تأیید شده و چه چیزی کم است؟`

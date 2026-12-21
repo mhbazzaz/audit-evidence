@@ -1,11 +1,24 @@
+import { CreateDialog } from '../components/CreateDialog';
 import { FormEvent, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { api } from '../lib/api';
 import { todayIso } from '../lib/dates';
-import { useTodayDateFilters } from '../lib/filters';
+import { useDateFilters } from '../lib/filters';
 import { LIST_PAGE_SIZE, listPath, type Paged } from '../lib/list';
-import { DateInput, Empty, ErrorText, FilterBar, FilterField, FormField, LoadingBlock, PageHeader, Pagination, Status, Table } from '../components/ui';
+import {
+  DateInput,
+  Empty,
+  ErrorText,
+  FilterBar,
+  FilterField,
+  FormField,
+  LoadingBlock,
+  PageHeader,
+  Pagination,
+  Status,
+  Table,
+} from '../components/ui';
 import { useI18n } from '../i18n/I18nProvider';
 import { useAccess } from '../lib/useAccess';
 
@@ -18,9 +31,9 @@ export function AuditsPage() {
   const [q, setQ] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [page, setPage] = useState(1);
-  const dates = useTodayDateFilters();
+  const dates = useDateFilters();
   const query = useQuery({
-    queryKey: ['audits', q, statusFilter, dates.from, dates.to, dates.active, page],
+    queryKey: ['audits', q, statusFilter, dates.from, dates.to, page],
     queryFn: () =>
       api<Paged<{ id: string; name: string; status: string; owner: { displayName: string } }>>(
         listPath('/audits', {
@@ -28,8 +41,8 @@ export function AuditsPage() {
           pageSize: LIST_PAGE_SIZE,
           q,
           status: statusFilter,
-          from: dates.active ? dates.from : undefined,
-          to: dates.active ? dates.to : undefined,
+          from: dates.from,
+          to: dates.to,
         }),
       ),
   });
@@ -51,6 +64,7 @@ export function AuditsPage() {
         endsOn: String(data.get('endsOn')),
       });
       form.reset();
+      form.closest('dialog')?.close();
       setError(null);
     } catch (err) {
       setError(err);
@@ -58,110 +72,123 @@ export function AuditsPage() {
   }
 
   return (
-    <div className={canCreate ? 'work-grid' : undefined}>
-      <div>
-        <PageHeader title={t('audits')} scope={t('auditsScope')} />
-        <FilterBar>
-          <FilterField label={t('filterAudits')}>
-            <input
-              className="field"
-              value={q}
-              onChange={(event) => {
-                setQ(event.target.value);
-                setPage(1);
-              }}
-              placeholder={t('name')}
-              aria-label={t('filterAudits')}
-            />
-          </FilterField>
-          <FilterField label={t('status')}>
-            <select
-              className="field"
-              value={statusFilter}
-              onChange={(event) => {
-                setStatusFilter(event.target.value);
-                setPage(1);
-              }}
-              aria-label={t('filterAuditsByStatus')}
-            >
-              {['', 'PLANNED', 'IN_PROGRESS', 'FIELDWORK', 'REPORTING', 'CLOSED'].map((item) => (
-                <option key={item || 'all'} value={item}>
-                  {item ? status(item) : t('allStatuses')}
-                </option>
-              ))}
-            </select>
-          </FilterField>
-          <FilterField label={t('fromDate')}>
-            <DateInput
-              value={dates.from}
-              onChange={(event) => {
-                dates.setFrom(event.target.value);
-                setPage(1);
-              }}
-            />
-          </FilterField>
-          <FilterField label={t('toDate')}>
-            <DateInput
-              value={dates.to}
-              onChange={(event) => {
-                dates.setTo(event.target.value);
-                setPage(1);
-              }}
-            />
-          </FilterField>
-          <button
-            className="btn"
-            type="button"
-            onClick={() => {
-              setQ('');
-              setStatusFilter('');
-              dates.reset();
+    <div>
+      <PageHeader
+        title={t('audits')}
+        scope={t('auditsScope')}
+        actions={
+          canCreate ? (
+            <>
+              <CreateDialog title={t('createAudit')} busy={create.isPending} onOpen={() => setError(null)}>
+                <form onSubmit={onSubmit} className="panel h-fit">
+                  <FormField id="name" label={t('name')}>
+                    <input id="name" name="name" required className="field" />
+                  </FormField>
+                  <FormField id="scope" label={t('scope')}>
+                    <textarea id="scope" name="scope" required className="field" />
+                  </FormField>
+                  <FormField id="startsOn" label={t('start')}>
+                    <DateInput id="startsOn" name="startsOn" required defaultValue={todayIso()} />
+                  </FormField>
+                  <FormField id="endsOn" label={t('end')}>
+                    <DateInput id="endsOn" name="endsOn" required defaultValue={todayIso()} />
+                  </FormField>
+                  <ErrorText error={error} />
+                  <button className="btn-primary" type="submit">
+                    {t('saveAudit')}
+                  </button>
+                </form>
+              </CreateDialog>
+            </>
+          ) : null
+        }
+      />
+      <FilterBar>
+        <FilterField label={t('filterAudits')}>
+          <input
+            className="field"
+            value={q}
+            onChange={(event) => {
+              setQ(event.target.value);
               setPage(1);
             }}
+            placeholder={t('name')}
+            aria-label={t('filterAudits')}
+          />
+        </FilterField>
+        <FilterField label={t('status')}>
+          <select
+            className="field"
+            value={statusFilter}
+            onChange={(event) => {
+              setStatusFilter(event.target.value);
+              setPage(1);
+            }}
+            aria-label={t('filterAuditsByStatus')}
           >
-            {t('clearFilters')}
-          </button>
-        </FilterBar>
-        {query.isLoading ? <LoadingBlock label={t('loadingAudits')} /> : null}
-        <ErrorText error={query.error} />
-        {query.data?.items.length === 0 ? <Empty title={t('noAudits')} /> : null}
-        {query.data && query.data.items.length > 0 ? (
-          <>
-            <Table headers={[t('name'), t('owner'), t('status')]}>
-              {query.data.items.map((item) => (
-                <tr key={item.id} className="border-b border-[var(--rule)]">
-                  <td>
-                    <Link to={`/audits/${item.id}`}>{item.name}</Link>
-                  </td>
-                  <td>{item.owner.displayName}</td>
-                  <td>
-                    <Status value={item.status} />
-                  </td>
-                </tr>
-              ))}
-            </Table>
-            <Pagination page={query.data.page} pageCount={query.data.pageCount} total={query.data.total} onPage={setPage} />
-          </>
-        ) : null}
-      </div>
-      {canCreate ? (
-      <form onSubmit={onSubmit} className="panel h-fit">
-        <h3>{t('createAudit')}</h3>
-        <FormField id="name" label={t('name')}>
-          <input id="name" name="name" required className="field" />
-        </FormField>
-        <FormField id="scope" label={t('scope')}>
-          <textarea id="scope" name="scope" required className="field" />
-        </FormField>
-        <FormField id="startsOn" label={t('start')}>
-          <DateInput id="startsOn" name="startsOn" required defaultValue={todayIso()} />
-        </FormField>
-        <FormField id="endsOn" label={t('end')}>
-          <DateInput id="endsOn" name="endsOn" required defaultValue={todayIso()} />
-        </FormField>
-        <ErrorText error={error} />
-        <button className="btn-primary" type="submit">{t('saveAudit')}</button>
-      </form>
+            {['', 'PLANNED', 'IN_PROGRESS', 'FIELDWORK', 'REPORTING', 'CLOSED'].map((item) => (
+              <option key={item || 'all'} value={item}>
+                {item ? status(item) : t('allStatuses')}
+              </option>
+            ))}
+          </select>
+        </FilterField>
+        <FilterField label={t('fromDate')}>
+          <DateInput
+            value={dates.from}
+            onChange={(event) => {
+              dates.setFrom(event.target.value);
+              setPage(1);
+            }}
+          />
+        </FilterField>
+        <FilterField label={t('toDate')}>
+          <DateInput
+            value={dates.to}
+            onChange={(event) => {
+              dates.setTo(event.target.value);
+              setPage(1);
+            }}
+          />
+        </FilterField>
+        <button
+          className="btn"
+          type="button"
+          onClick={() => {
+            setQ('');
+            setStatusFilter('');
+            dates.reset();
+            setPage(1);
+          }}
+        >
+          {t('clearFilters')}
+        </button>
+      </FilterBar>
+      {query.isLoading ? <LoadingBlock label={t('loadingAudits')} /> : null}
+      <ErrorText error={query.error} />
+      {query.data?.items.length === 0 ? <Empty title={t('noAudits')} /> : null}
+      {query.data && query.data.items.length > 0 ? (
+        <>
+          <Table headers={[t('name'), t('owner'), t('status')]}>
+            {query.data.items.map((item) => (
+              <tr key={item.id} className="border-b border-[var(--rule)]">
+                <td>
+                  <Link to={`/audits/${item.id}`}>{item.name}</Link>
+                </td>
+                <td>{item.owner.displayName}</td>
+                <td>
+                  <Status value={item.status} />
+                </td>
+              </tr>
+            ))}
+          </Table>
+          <Pagination
+            page={query.data.page}
+            pageCount={query.data.pageCount}
+            total={query.data.total}
+            onPage={setPage}
+          />
+        </>
       ) : null}
     </div>
   );

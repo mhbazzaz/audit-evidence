@@ -9,12 +9,15 @@ export class TesseractOcr implements OCRProvider {
     try {
       const { createWorker } = await import('tesseract.js');
       const worker = await createWorker('eng');
-      const result = await worker.recognize(image);
-      await worker.terminate();
-      return result.data.text ?? '';
+      try {
+        const result = await worker.recognize(image);
+        return result.data.text ?? '';
+      } finally {
+        await worker.terminate();
+      }
     } catch (error) {
       this.logger.warn(`OCR failed: ${String(error)}`);
-      return '';
+      throw error;
     }
   }
 }

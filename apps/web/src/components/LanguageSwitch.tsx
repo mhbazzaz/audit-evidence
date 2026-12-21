@@ -1,15 +1,16 @@
 import { useI18n } from '../i18n/I18nProvider';
 
 export function LanguageSwitch() {
-  const { locale, setLocale, t } = useI18n();
+  const { locale, setLocale } = useI18n();
+  const next = locale === 'en' ? 'fa' : 'en';
   return (
-    <div className="lang-switch" role="group" aria-label={t('language')}>
-      <button type="button" className="btn" aria-pressed={locale === 'en'} onClick={() => setLocale('en')}>
-        {t('english')}
-      </button>
-      <button type="button" className="btn" aria-pressed={locale === 'fa'} onClick={() => setLocale('fa')}>
-        {t('persian')}
-      </button>
-    </div>
+    <button type="button" className="lang-switch" onClick={() => setLocale(next)}>
+      <svg className="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+        <circle cx="12" cy="12" r="9" />
+        <ellipse cx="12" cy="12" rx="4" ry="9" />
+        <path d="M3 12h18" />
+      </svg>
+      <span lang={next} dir="auto">{next === 'fa' ? 'فارسی' : 'English'}</span>
+    </button>
   );
 }

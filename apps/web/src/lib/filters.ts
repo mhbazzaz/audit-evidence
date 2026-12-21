@@ -1,27 +1,17 @@
 import { useState } from 'react';
-import { todayIso } from './dates';
 
-export function useTodayDateFilters() {
-  const [from, setFromState] = useState(() => todayIso());
-  const [to, setToState] = useState(() => todayIso());
-  const [active, setActive] = useState(false);
+export function useDateFilters() {
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
 
   return {
     from,
     to,
-    active,
-    setFrom(value: string) {
-      setFromState(value);
-      setActive(true);
-    },
-    setTo(value: string) {
-      setToState(value);
-      setActive(true);
-    },
+    setFrom,
+    setTo,
     reset() {
-      setFromState(todayIso());
-      setToState(todayIso());
-      setActive(false);
+      setFrom('');
+      setTo('');
     },
   };
 }

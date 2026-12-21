@@ -1,3 +1,4 @@
+import { referenceIds } from '../common/references';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../common/prisma.service';
 import { parsePage, pageResult } from '../common/pagination';
@@ -29,8 +30,13 @@ export class AdminService {
   async setRoles(actor: AuthUser, userId: string, roleIds: string[]) {
     const user = await this.prisma.user.findFirst({ where: { id: userId, organizationId: actor.organizationId } });
     if (!user) throw new NotFoundException('User not found');
-    await this.prisma.userRole.deleteMany({ where: { userId } });
-    await this.prisma.userRole.createMany({ data: roleIds.map((roleId) => ({ userId, roleId })) });
+    const ids = referenceIds(roleIds);
+    await this.prisma.$transaction(async tx => {
+      const count = await tx.role.count({ where: { organizationId: actor.organizationId, id: { in: ids } } });
+      if (count !== ids.length) throw new NotFoundException('Role not found');
+      await tx.userRole.deleteMany({ where: { userId } });
+      if (ids.length) await tx.userRole.createMany({ data: ids.map(roleId => ({ userId, roleId })) });
+    });
     return this.prisma.user.findUnique({
       where: { id: userId },
       include: { roles: { include: { role: true } } },

@@ -1,26 +1,49 @@
 import { useQuery } from '@tanstack/react-query';
+import { useAccess } from '../lib/useAccess';
+import { IconReports } from '../components/icons';
 import { Link } from 'react-router-dom';
 import { api } from '../lib/api';
 import { sentenceCase, type Analytics } from '../lib/analytics';
-import { ActivityLine, ColumnChart, GroupedBars, LollipopChart, Metric } from '../components/charts';
+import { ActivityLine, EvidenceRing, GroupedBars, LollipopChart, Metric } from '../components/charts';
 import { Empty, ErrorText, LoadingBlock, PageHeader, Table } from '../components/ui';
 import { useI18n } from '../i18n/I18nProvider';
 
 export function DashboardPage() {
   const { t, formatDate } = useI18n();
+  const access = useAccess();
   const query = useQuery({ queryKey: ['dashboard'], queryFn: () => api<Analytics>('/compliance/dashboard') });
   if (query.isLoading) return <LoadingBlock label={t('loadingReadiness')} />;
   if (query.error) return <ErrorText error={query.error} />;
   const data = query.data!;
   return (
     <div>
-      <PageHeader title={t('auditReadiness')} scope={t('demoBankControls')} />
-      <p className="formula">{sentenceCase(data.formula)}</p>
+      <PageHeader
+        title={t('auditReadiness')}
+        scope={sentenceCase(data.formula)}
+        actions={
+          access.can('report.generate') && (
+            <Link className="btn" to="/reports">
+              <IconReports />
+              {t('reports')}
+            </Link>
+          )
+        }
+      />
       <div className="metric-row">
+        <Metric
+          label={t('readiness')}
+          value={data.readinessPercent === null ? t('nA') : `${data.readinessPercent}%`}
+          tone="action"
+          progress={data.readinessPercent}
+        />
         <Metric label={t('coveredControls')} value={`${data.covered} / ${data.applicable}`} tone="ok" />
-        <Metric label={t('readiness')} value={data.readinessPercent === null ? t('nA') : `${data.readinessPercent}%`} hint={t('coveredOverApplicable')} tone="action" />
         <Metric label={t('missingEvidence')} value={data.missing} tone="gold" />
-        <Metric label={t('openFindings')} value={data.openFindings} hint={t('reviewsPending', { count: data.pendingReviews })} tone="gold" />
+        <Metric
+          label={t('openFindings')}
+          value={data.openFindings}
+          hint={t('reviewsPending', { count: data.pendingReviews })}
+          tone="danger"
+        />
       </div>
       <div className="chart-grid">
         <GroupedBars
@@ -32,7 +55,7 @@ export function DashboardPage() {
             applicable: row.applicable,
           }))}
         />
-        <ColumnChart title={t('evidenceByStatus')} scope={t('currentEvidence')} rows={data.evidenceByStatus} />
+        <EvidenceRing rows={data.evidenceByStatus} />
       </div>
       <div className="chart-grid">
         <ActivityLine title={t('ledgerActivity')} scope={t('activity14')} points={data.activityByDay} />

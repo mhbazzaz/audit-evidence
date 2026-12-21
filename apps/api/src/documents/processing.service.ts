@@ -19,7 +19,7 @@ export class ProcessingService {
     @Inject(EMBEDDING_PROVIDER) private readonly embeddings: EmbeddingProvider,
   ) {}
 
-  async processVersion(versionId: string) {
+  async processVersion(versionId: string, retryOnFailure = false) {
     const version = await this.prisma.documentVersion.findUnique({
       where: { id: versionId },
       include: { document: true },
@@ -30,8 +30,8 @@ export class ProcessingService {
       where: { id: versionId },
       data: { status: 'PROCESSING' },
     });
-    await this.prisma.document.update({
-      where: { id: version.documentId },
+    await this.prisma.document.updateMany({
+      where: { id: version.documentId, currentVersion: version.version, deletedAt: null },
       data: { status: 'PROCESSING' },
     });
 
@@ -82,8 +82,8 @@ export class ProcessingService {
           errorMessage: null,
         },
       });
-      await this.prisma.document.update({
-        where: { id: version.documentId },
+      await this.prisma.document.updateMany({
+        where: { id: version.documentId, currentVersion: version.version, deletedAt: null },
         data: { status: 'READY' },
       });
     } catch (error) {
@@ -92,10 +92,11 @@ export class ProcessingService {
         where: { id: versionId },
         data: { status: 'FAILED', errorMessage: message },
       });
-      await this.prisma.document.update({
-        where: { id: version.documentId },
+      await this.prisma.document.updateMany({
+        where: { id: version.documentId, currentVersion: version.version, deletedAt: null },
         data: { status: 'FAILED' },
       });
+      if (retryOnFailure) throw error;
     }
   }
 
@@ -138,7 +139,7 @@ export class ProcessingService {
           this.logger.warn(`Embedding skipped for chunk ${row.id}: ${String(error)}`);
         }
       }
-      await this.search.indexChunk({
+      const saved = await this.search.indexChunk({
         id: row.id,
         organizationId: row.organizationId,
         documentId: row.documentId,
@@ -148,7 +149,7 @@ export class ProcessingService {
         chunkIndex: row.chunkIndex,
         content: row.content,
       });
-      indexed += 1;
+      if (saved) indexed += 1;
     }
     return { indexed };
   }

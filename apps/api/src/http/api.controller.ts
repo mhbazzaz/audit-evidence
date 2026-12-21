@@ -153,8 +153,8 @@ export class ApiController {
     @Res() res: Response,
   ) {
     const file = await this.documents.download(user.organizationId, id, version ? Number(version) : undefined);
+    res.attachment(file.version.fileName);
     res.setHeader('Content-Type', file.version.mimeType);
-    res.setHeader('Content-Disposition', `attachment; filename="${file.version.fileName}"`);
     res.send(file.buffer);
   }
 

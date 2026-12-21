@@ -2,7 +2,7 @@ import { FormEvent, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
 import { api } from '../lib/api';
-import { dateOrToday } from '../lib/dates';
+import { localDateInput } from '../lib/dates';
 import { DateInput, ErrorText, FormField, LoadingBlock, PageHeader, Status } from '../components/ui';
 import { useI18n } from '../i18n/I18nProvider';
 import { useAccess } from '../lib/useAccess';
@@ -186,10 +186,10 @@ export function EvidenceDetailPage() {
         <form onSubmit={saveDates} className="panel">
           <h3>{t('validity')}</h3>
           <FormField id="validFrom" label={t('validFrom')}>
-            <DateInput id="validFrom" name="validFrom" defaultValue={dateOrToday(item.validFrom)} />
+            <DateInput id="validFrom" name="validFrom" defaultValue={localDateInput(item.validFrom)} />
           </FormField>
           <FormField id="validUntil" label={t('validUntil')}>
-            <DateInput id="validUntil" name="validUntil" defaultValue={dateOrToday(item.validUntil)} />
+            <DateInput id="validUntil" name="validUntil" defaultValue={localDateInput(item.validUntil)} />
           </FormField>
           <button className="btn" type="submit">{t('saveValidity')}</button>
         </form>

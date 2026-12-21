@@ -55,8 +55,9 @@ export class JwtGuard implements CanActivate {
       throw new UnauthorizedException('User is not provisioned');
     }
 
+    const roles = user.roles.filter(item => item.role.organizationId === user.organizationId);
     const permissions = [
-      ...new Set(user.roles.flatMap((item) => item.role.permissions.map((rp) => rp.permission.code))),
+      ...new Set(roles.flatMap((item) => item.role.permissions.map((rp) => rp.permission.code))),
     ];
     request.user = {
       id: user.id,
@@ -64,14 +65,14 @@ export class JwtGuard implements CanActivate {
       email: user.email,
       displayName: user.displayName,
       permissions,
-      roles: user.roles.map((item) => item.role.name),
+      roles: roles.map((item) => item.role.name),
     };
     return true;
   }
 
   private async verify(token: string) {
     const mode = process.env.AUTH_MODE ?? 'keycloak';
-    if (mode === 'test') {
+    if (mode === 'test' && process.env.NODE_ENV !== 'production') {
       const secret = new TextEncoder().encode(process.env.JWT_TEST_SECRET ?? 'test-secret-not-for-production');
       const { payload } = await jwtVerify(token, secret, { algorithms: ['HS256'] });
       return payload;
@@ -81,7 +82,7 @@ export class JwtGuard implements CanActivate {
     if (!this.jwks) {
       this.jwks = createRemoteJWKSet(new URL(`${issuer}/protocol/openid-connect/certs`));
     }
-    const { payload } = await jwtVerify(token, this.jwks, { issuer });
+    const { payload } = await jwtVerify(token, this.jwks, { issuer, audience: process.env.KEYCLOAK_AUDIENCE || undefined });
     return payload;
   }
 }

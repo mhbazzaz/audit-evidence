@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { api } from '../lib/api';
-import { useTodayDateFilters } from '../lib/filters';
+import { useDateFilters } from '../lib/filters';
 import { LIST_PAGE_SIZE, listPath, type Paged } from '../lib/list';
 import { DateInput, Empty, ErrorText, FilterBar, FilterField, LoadingBlock, PageHeader, Pagination, Status, Table } from '../components/ui';
 import { useI18n } from '../i18n/I18nProvider';
@@ -13,17 +13,17 @@ export function FindingsPage() {
   const { t, status } = useI18n();
   const [statusFilter, setStatusFilter] = useState('');
   const [page, setPage] = useState(1);
-  const dates = useTodayDateFilters();
+  const dates = useDateFilters();
   const query = useQuery({
-    queryKey: ['findings', statusFilter, dates.from, dates.to, dates.active, page],
+    queryKey: ['findings', statusFilter, dates.from, dates.to, page],
     queryFn: () =>
       api<Paged<{ id: string; description: string; severity: string; status: string; audit: { name: string } }>>(
         listPath('/findings', {
           page,
           pageSize: LIST_PAGE_SIZE,
           status: statusFilter,
-          from: dates.active ? dates.from : undefined,
-          to: dates.active ? dates.to : undefined,
+          from: dates.from,
+          to: dates.to,
         }),
       ),
   });

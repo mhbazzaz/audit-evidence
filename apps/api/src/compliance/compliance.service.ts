@@ -1,7 +1,7 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { endOfLocalDay, localIsoDate, startOfLocalDay } from '../common/dates';
 import { PrismaService } from '../common/prisma.service';
-import { computeCompliance } from '../domain/compliance';
+import { computeCompliance, isApprovedAndCurrent } from '../domain/compliance';
 import { translateFormula, type Locale } from '../common/locale';
 import { EvidenceService } from '../evidence/evidence.service';
 
@@ -16,8 +16,9 @@ export class ComplianceService {
     await this.evidence.expireOverdue(organizationId);
     const controls = await this.prisma.control.findMany({
       where: { organizationId },
-      include: { evidence: { include: { evidence: true } }, standard: true },
+      include: { evidence: { where: { evidence: { organizationId, deletedAt: null } }, include: { evidence: true } }, standard: true },
     });
+    const now = new Date();
     const snapshot = computeCompliance(
       controls.map((control) => ({
         controlId: control.id,
@@ -25,8 +26,9 @@ export class ComplianceService {
         evidence: control.evidence.map((item) => ({
           status: item.evidence.status,
           validUntil: item.evidence.validUntil,
+          validFrom: item.evidence.validFrom,
         })),
-      })),
+      })), now,
     );
 
     const pendingReviews = await this.prisma.evidence.count({
@@ -42,8 +44,7 @@ export class ComplianceService {
         (control) =>
           !control.evidence.some(
             (item) =>
-              item.evidence.status === 'APPROVED' &&
-              (!item.evidence.validUntil || item.evidence.validUntil.getTime() >= Date.now()),
+              isApprovedAndCurrent(item.evidence.status, item.evidence.validUntil, now, item.evidence.validFrom),
           ),
       )
       .map((control) => ({
@@ -58,7 +59,7 @@ export class ComplianceService {
       select: { id: true, title: true, validUntil: true },
     });
 
-    const analytics = await this.analytics(organizationId, controls, range);
+    const analytics = await this.analytics(organizationId, controls, now, range);
 
     return {
       ...snapshot,
@@ -77,12 +78,15 @@ export class ComplianceService {
     controls: Array<{
       status: string;
       standard: { code: string; name: string };
-      evidence: Array<{ evidence: { status: string; validUntil: Date | null } }>;
+      evidence: Array<{ evidence: { status: string; validUntil: Date | null; validFrom: Date | null } }>;
     }>,
+    now: Date,
     range?: { from?: string; to?: string },
   ) {
-    const from = range?.from ? startOfLocalDay(range.from) : new Date(Date.now() - 13 * 24 * 60 * 60 * 1000);
-    const to = range?.to ? endOfLocalDay(range.to) : new Date();
+    const to = range?.to ? endOfLocalDay(range.to) : now;
+    const from = range?.from ? startOfLocalDay(range.from) : startOfLocalDay(localIsoDate(to));
+    if (!range?.from) from.setDate(from.getDate() - 13);
+    if (from > to) throw new BadRequestException('Invalid activity date range');
     const [evidenceRows, findingRows, findingStatusRows, auditRows, documentRows, remediationRows, logs, expiringSoon] = await Promise.all([
       this.prisma.evidence.groupBy({
         by: ['status'],
@@ -145,8 +149,7 @@ export class ComplianceService {
           acc[key].applicable += 1;
           const covered = control.evidence.some(
             (item) =>
-              item.evidence.status === 'APPROVED' &&
-              (!item.evidence.validUntil || item.evidence.validUntil.getTime() >= Date.now()),
+              isApprovedAndCurrent(item.evidence.status, item.evidence.validUntil, now, item.evidence.validFrom),
           );
           if (covered) acc[key].covered += 1;
           return acc;
@@ -159,20 +162,16 @@ export class ComplianceService {
     startDay.setHours(0, 0, 0, 0);
     const endDay = new Date(to);
     endDay.setHours(0, 0, 0, 0);
-    const dayCount = Math.max(1, Math.round((endDay.getTime() - startDay.getTime()) / (24 * 60 * 60 * 1000)) + 1);
-    const days = Array.from({ length: Math.min(dayCount, 31) }, (_, index) => {
-      const date = new Date(startDay);
-      date.setDate(startDay.getDate() + index);
-      return date;
-    });
-    const activityByDay = days.map((day) => {
-      const next = new Date(day);
-      next.setDate(day.getDate() + 1);
-      return {
-        date: localIsoDate(day),
-        count: logs.filter((log) => log.createdAt >= day && log.createdAt < next).length,
-      };
-    });
+    const counts = new Map<string, number>();
+    for (const log of logs) {
+      const key = localIsoDate(log.createdAt);
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    const activityByDay = [];
+    for (const day = new Date(startDay); day <= endDay; day.setDate(day.getDate() + 1)) {
+      const date = localIsoDate(day);
+      activityByDay.push({ date, count: counts.get(date) ?? 0 });
+    }
 
     const tally = (rows: Array<{ status?: string; severity?: string; _count: { _all: number } }>, key: 'status' | 'severity') =>
       rows.map((row) => ({ key: String(row[key]), count: row._count._all }));

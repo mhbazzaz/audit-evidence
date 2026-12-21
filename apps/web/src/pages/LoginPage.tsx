@@ -1,3 +1,4 @@
+import { AuditMark, ToolIcon } from '../components/icons';
 import { FormEvent, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { loginWithPassword } from '../lib/api';
@@ -6,6 +7,7 @@ import { LanguageSwitch } from '../components/LanguageSwitch';
 import { useI18n } from '../i18n/I18nProvider';
 
 export function LoginPage() {
+  const [visible, setVisible] = useState(false);
   const navigate = useNavigate();
   const { t } = useI18n();
   const [error, setError] = useState<string | null>(null);
@@ -30,28 +32,16 @@ export function LoginPage() {
     <div className="login-stage page-enter">
       <section className="login-ledger">
         <div className="brand-lockup">
-          <svg className="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
-            <rect x="3" y="3" width="26" height="26" rx="7" fill="var(--action)" />
-            <path d="M10 16.5 14 20.5 22.5 11.5" fill="none" stroke="var(--action-ink)" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
-          <p className="brand-org">{t('demoBank')}</p>
+          <AuditMark />
+          <p className="brand-org">{t('brandTitle')}</p>
         </div>
         <h1 className="mt-5 text-[36px] font-[600] tracking-[-0.03em]">{t('evidenceDesk')}</h1>
         <p className="mt-3 max-w-md text-muted">{t('loginLead')}</p>
-        <dl className="mt-8 grid gap-4">
-          <div>
-            <dt>{t('workingRecord')}</dt>
-            <dd>{t('workingRecordBody')}</dd>
-          </div>
-          <div>
-            <dt>{t('review')}</dt>
-            <dd>{t('reviewBody')}</dd>
-          </div>
-          <div>
-            <dt>{t('reports')}</dt>
-            <dd>{t('reportsBody')}</dd>
-          </div>
-        </dl>
+        <svg className="engraving" viewBox="0 0 720 440" fill="none" aria-hidden="true" preserveAspectRatio="none">
+          {Array.from({ length: 68 }, (_, i) => (
+            <path key={i} d={`M-20 ${90 + i * 5} C230 ${-100 + i * 9}, 390 ${560 - i * 8}, 750 ${20 + i * 6}`} />
+          ))}
+        </svg>
       </section>
       <form onSubmit={onSubmit} className="login-card">
         <LanguageSwitch />
@@ -62,13 +52,35 @@ export function LoginPage() {
           <input id="username" name="username" autoComplete="username" className="field" required />
         </FormField>
         <FormField id="password" label={t('password')}>
-          <input id="password" name="password" type="password" autoComplete="current-password" className="field" required />
+          <div className="password-field">
+            <input
+              id="password"
+              name="password"
+              type={visible ? 'text' : 'password'}
+              autoComplete="current-password"
+              className="field"
+              required
+            />
+            <button
+              type="button"
+              className="tool"
+              aria-pressed={visible}
+              aria-label={visible ? t('hidePassword') : t('showPassword')}
+              onClick={() => setVisible(!visible)}
+            >
+              <ToolIcon name="eye" />
+            </button>
+          </div>
         </FormField>
-        {error ? <p className="text-[var(--danger)]">{error}</p> : null}
+        {error ? (
+          <p role="alert" className="text-[var(--danger)]">
+            {error}
+          </p>
+        ) : null}
         <button type="submit" disabled={pending} className="btn-primary">
           {pending ? t('signingIn') : t('signIn')}
         </button>
-        <p className="text-[13px] text-[var(--muted)]">{t('demoUsers')}</p>
+        {import.meta.env.DEV && <p className="text-[13px] text-[var(--muted)]">{t('demoUsers')}</p>}
       </form>
     </div>
   );

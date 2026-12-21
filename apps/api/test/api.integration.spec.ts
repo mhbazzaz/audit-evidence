@@ -12,9 +12,9 @@ async function healthy() {
 }
 
 describe('api health', () => {
-  it('reports health when the API is running', async () => {
+  it('reports health when the API is running', async ({ skip }) => {
     if (!(await healthy())) {
-      expect(true).toBe(true);
+      skip('Start the API to run integration checks');
       return;
     }
     const response = await fetch(`${base}/api/v1/health`);
@@ -22,9 +22,9 @@ describe('api health', () => {
     expect(body.status).toBe('ok');
   });
 
-  it('rejects unauthenticated evidence access when the API is running', async () => {
+  it('rejects unauthenticated evidence access when the API is running', async ({ skip }) => {
     if (!(await healthy())) {
-      expect(true).toBe(true);
+      skip('Start the API to run integration checks');
       return;
     }
     const response = await fetch(`${base}/api/v1/evidence`);

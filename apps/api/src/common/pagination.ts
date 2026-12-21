@@ -1,6 +1,8 @@
 export function parsePage(query: { page?: string; pageSize?: string }) {
-  const page = Math.max(1, Number(query.page ?? 1) || 1);
-  const pageSize = Math.min(100, Math.max(1, Number(query.pageSize ?? 25) || 25));
+  const requested = Number(query.page);
+  const size = Number(query.pageSize);
+  const pageSize = Number.isSafeInteger(size) && size > 0 ? Math.min(100, size) : 25;
+  const page = Number.isSafeInteger(requested) && requested > 0 && requested * pageSize <= 2147483647 ? requested : 1;
   return { page, pageSize, skip: (page - 1) * pageSize, take: pageSize };
 }
 

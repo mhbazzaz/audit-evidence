@@ -1,14 +1,16 @@
-import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { createHash, randomUUID } from 'crypto';
 import { PrismaService } from '../common/prisma.service';
 import { parsePage, pageResult } from '../common/pagination';
 import { endOfLocalDay, startOfLocalDay } from '../common/dates';
-import { validateUpload } from '../domain/file-validation';
+import { validateUpload, uploadLimit } from '../domain/file-validation';
 import { STORAGE_PROVIDER, StorageProvider } from '../storage/storage.provider';
 import { MalwareScanner } from '../malware/malware.scanner';
 import { JobRunner } from '../jobs/job.runner';
 import { AuditLogService } from '../audit-log/audit-log.service';
 import { AuthUser } from '../auth/auth.types';
+
+type Upload = { originalname: string; mimetype: string; size: number; buffer: Buffer };
 
 @Injectable()
 export class DocumentsService {
@@ -57,23 +59,27 @@ export class DocumentsService {
     return document;
   }
 
-  async upload(
-    user: AuthUser,
-    file: { originalname: string; mimetype: string; size: number; buffer: Buffer },
-    title: string | undefined,
-    ip?: string,
-  ) {
+  private async validateFile(file: Upload) {
+    if (!file?.buffer) throw new BadRequestException('File is required');
     const check = validateUpload({
       fileName: file.originalname,
       mimeType: file.mimetype,
       sizeBytes: file.size,
-      maxBytes: Number(process.env.MAX_UPLOAD_BYTES ?? 26214400),
+      maxBytes: uploadLimit(),
     });
     if (!check.ok) throw new BadRequestException(check.reason);
 
     const scan = await this.scanner.scan(file.buffer);
     if (!scan.clean) throw new BadRequestException('File failed malware scanning');
+  }
 
+  async upload(
+    user: AuthUser,
+    file: Upload,
+    title: string | undefined,
+    ip?: string,
+  ) {
+    await this.validateFile(file);
     const documentId = randomUUID();
     const storageKey = `${user.organizationId}/${documentId}/v1/${file.originalname}`;
     await this.storage.put(storageKey, file.buffer, file.mimetype);
@@ -116,35 +122,35 @@ export class DocumentsService {
   async addVersion(
     user: AuthUser,
     documentId: string,
-    file: { originalname: string; mimetype: string; size: number; buffer: Buffer },
+    file: Upload,
     ip?: string,
   ) {
     const document = await this.get(user.organizationId, documentId);
-    const check = validateUpload({
-      fileName: file.originalname,
-      mimeType: file.mimetype,
-      sizeBytes: file.size,
-      maxBytes: Number(process.env.MAX_UPLOAD_BYTES ?? 26214400),
-    });
-    if (!check.ok) throw new BadRequestException(check.reason);
+    await this.validateFile(file);
     const nextVersion = document.currentVersion + 1;
-    const storageKey = `${user.organizationId}/${documentId}/v${nextVersion}/${file.originalname}`;
+    const storageKey = `${user.organizationId}/${documentId}/v${nextVersion}/${randomUUID()}/${file.originalname}`;
     await this.storage.put(storageKey, file.buffer, file.mimetype);
-    const version = await this.prisma.documentVersion.create({
-      data: {
-        documentId,
-        version: nextVersion,
-        fileName: file.originalname,
-        mimeType: file.mimetype,
-        sizeBytes: file.size,
-        storageKey,
-        checksum: createHash('sha256').update(file.buffer).digest('hex'),
-        createdById: user.id,
-      },
-    });
-    await this.prisma.document.update({
-      where: { id: documentId },
-      data: { currentVersion: nextVersion, status: 'UPLOADED' },
+    const version = await this.prisma.$transaction(async tx => {
+      const updated = await tx.document.updateMany({
+        where: { id: documentId, organizationId: user.organizationId, deletedAt: null, currentVersion: document.currentVersion },
+        data: { currentVersion: nextVersion, status: 'UPLOADED' },
+      });
+      if (!updated.count) throw new ConflictException('Document changed. Reload and retry.');
+      return tx.documentVersion.create({
+        data: {
+          documentId,
+          version: nextVersion,
+          fileName: file.originalname,
+          mimeType: file.mimetype,
+          sizeBytes: file.size,
+          storageKey,
+          checksum: createHash('sha256').update(file.buffer).digest('hex'),
+          createdById: user.id,
+        },
+      });
+    }).catch(async error => {
+      if (error instanceof ConflictException) await this.storage.remove(storageKey);
+      throw error;
     });
     await this.jobs.enqueue(version.id);
     await this.auditLog.record({
@@ -161,11 +167,17 @@ export class DocumentsService {
 
   async download(organizationId: string, documentId: string, versionNumber?: number) {
     const document = await this.get(organizationId, documentId);
+    if (versionNumber !== undefined && (!Number.isSafeInteger(versionNumber) || versionNumber < 1)) {
+      throw new BadRequestException('Invalid version number');
+    }
     const version = versionNumber
       ? document.versions.find((item) => item.version === versionNumber)
       : document.versions[0];
     if (!version) throw new NotFoundException('Version not found');
-    const buffer = await this.storage.get(version.storageKey);
+    // The demo seed stores its plain text in Postgres without writing a storage object.
+    const buffer = version.checksum === 'seed' && version.mimeType === 'text/plain' && version.extractedText !== null
+      ? Buffer.from(version.extractedText, 'utf8')
+      : await this.storage.get(version.storageKey);
     return { buffer, version };
   }
 }

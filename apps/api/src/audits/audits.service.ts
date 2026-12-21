@@ -1,3 +1,4 @@
+import { requireReferences } from '../common/references';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { AuditStatus, FindingSeverity, FindingStatus, RemediationStatus, RequestStatus } from '@prisma/client';
 import { PrismaService } from '../common/prisma.service';
@@ -64,6 +65,12 @@ export class AuditsService {
     },
     ip?: string,
   ) {
+    await requireReferences(body.standardIds ?? [], ids =>
+      this.prisma.standard.count({ where: { id: { in: ids }, organizationId: user.organizationId } }),
+    );
+    await requireReferences(body.controlIds ?? [], ids =>
+      this.prisma.control.count({ where: { id: { in: ids }, organizationId: user.organizationId } }),
+    );
     const audit = await this.prisma.audit.create({
       data: {
         organizationId: user.organizationId,
@@ -104,6 +111,12 @@ export class AuditsService {
     body: { controlId: string; evidenceNeeded: string; ownerId: string; dueDate: string },
   ) {
     await this.get(user.organizationId, auditId);
+    await requireReferences([body.ownerId], ids =>
+      this.prisma.user.count({ where: { id: { in: ids }, organizationId: user.organizationId } }),
+    );
+    await requireReferences([body.controlId], ids =>
+      this.prisma.control.count({ where: { id: { in: ids }, organizationId: user.organizationId } }),
+    );
     const request = await this.prisma.auditRequest.create({
       data: {
         organizationId: user.organizationId,
@@ -156,6 +169,15 @@ export class AuditsService {
     },
   ) {
     await this.get(user.organizationId, auditId);
+    await requireReferences([body.ownerId], ids =>
+      this.prisma.user.count({ where: { id: { in: ids }, organizationId: user.organizationId } }),
+    );
+    await requireReferences(body.controlId == null ? [] : [body.controlId], ids =>
+      this.prisma.control.count({ where: { id: { in: ids }, organizationId: user.organizationId } }),
+    );
+    await requireReferences(body.evidenceId == null ? [] : [body.evidenceId], ids =>
+      this.prisma.evidence.count({ where: { id: { in: ids }, organizationId: user.organizationId, deletedAt: null } }),
+    );
     return this.prisma.finding.create({
       data: {
         organizationId: user.organizationId,
@@ -219,6 +241,9 @@ export class AuditsService {
     body: { action: string; ownerId: string; dueDate: string },
   ) {
     await this.getFinding(user.organizationId, findingId);
+    await requireReferences([body.ownerId], ids =>
+      this.prisma.user.count({ where: { id: { in: ids }, organizationId: user.organizationId } }),
+    );
     const remediation = await this.prisma.remediation.create({
       data: {
         findingId,
@@ -244,6 +269,10 @@ export class AuditsService {
     });
     if (!remediation) throw new NotFoundException('Remediation not found');
     if (body.evidenceId) {
+      await requireReferences([body.evidenceId], ids =>
+        this.prisma.evidence.count({ where: { id: { in: ids }, organizationId: user.organizationId, deletedAt: null } }),
+      );
+
       await this.prisma.remediationEvidence.upsert({
         where: { remediationId_evidenceId: { remediationId: id, evidenceId: body.evidenceId } },
         update: {},

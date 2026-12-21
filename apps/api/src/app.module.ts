@@ -1,3 +1,5 @@
+import { MulterModule } from '@nestjs/platform-express';
+import { uploadLimit } from './domain/file-validation';
 import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
@@ -34,6 +36,7 @@ import { ApiController } from './http/api.controller';
 
 @Module({
   imports: [
+    MulterModule.registerAsync({ useFactory: () => ({ limits: { fileSize: uploadLimit(), files: 1 } }) }),
     PrismaModule,
     ThrottlerModule.forRoot({
       throttlers: [{ ttl: 60_000, limit: 120 }],

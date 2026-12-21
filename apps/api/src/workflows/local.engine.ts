@@ -43,7 +43,7 @@ export class LocalWorkflowEngine implements WorkflowEngine {
           businessKey: input.businessKey,
         },
       },
-      update: { state, payload: input.payload as Prisma.InputJsonValue, engine: 'local' },
+      update: { state, externalId: null, payload: input.payload as Prisma.InputJsonValue, engine: 'local' },
       create: {
         organizationId: input.organizationId,
         type: input.type,
@@ -61,7 +61,7 @@ export class LocalWorkflowEngine implements WorkflowEngine {
     if (!next) {
       throw new Error(`Unknown workflow event ${input.event} for ${input.type}`);
     }
-    const record = await this.prisma.workflowInstance.update({
+    const record = await this.prisma.workflowInstance.upsert({
       where: {
         organizationId_type_businessKey: {
           organizationId: input.organizationId,
@@ -69,7 +69,16 @@ export class LocalWorkflowEngine implements WorkflowEngine {
           businessKey: input.businessKey,
         },
       },
-      data: { state: next },
+      update: { state: next },
+      // Imported and seeded reviews may predate the workflow row.
+      create: {
+        organizationId: input.organizationId,
+        type: input.type,
+        businessKey: input.businessKey,
+        state: next,
+        engine: 'local',
+        payload: input.type === 'evidence-approval' ? { evidenceId: input.businessKey } : {},
+      },
     });
     return { id: record.id, state: record.state };
   }

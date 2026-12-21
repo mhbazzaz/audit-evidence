@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 async function signIn(page: import('@playwright/test').Page, username: string, password: string) {
   await page.goto('/login');
   await page.getByLabel('Username').fill(username);
-  await page.getByLabel('Password').fill(password);
+  await page.getByLabel('Password', { exact: true }).fill(password);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByRole('heading', { name: 'Audit readiness', exact: true })).toBeVisible();
 }
@@ -14,6 +14,7 @@ test('login and critical audit evidence flows', async ({ page }) => {
 
   await page.getByRole('link', { name: 'Standards' }).click();
   await expect(page.getByRole('heading', { name: 'Standards', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Add standard', exact: true }).click();
   await page.getByLabel('Code').fill(`INT-${stamp}`);
   await page.getByLabel('Name').fill(`Internal control standard ${stamp}`);
   await page.getByLabel('Version').fill('2026');
@@ -29,19 +30,21 @@ test('login and critical audit evidence flows', async ({ page }) => {
 
   await page.getByRole('link', { name: 'Documents' }).click();
   await expect(page.getByRole('heading', { name: 'Documents', exact: true })).toBeVisible();
-  await page.getByLabel('Title').fill(`Playwright policy note ${stamp}`);
+  await page.getByRole('button', { name: 'Upload document', exact: true }).click();
+  await page.getByRole('dialog').getByLabel('Title').fill(`Playwright policy note ${stamp}`);
   await page.getByLabel('File').setInputFiles({
     name: 'playwright-policy.txt',
     mimeType: 'text/plain',
     buffer: Buffer.from('Playwright evidence text for Demo Bank information security policy review.'),
   });
-  await page.getByRole('button', { name: 'Upload document' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Upload document' }).click();
   await page.getByLabel('Filter documents').fill(`Playwright policy note ${stamp}`);
   await expect(page.getByRole('link', { name: `Playwright policy note ${stamp}` })).toBeVisible();
 
   await page.getByRole('link', { name: 'Evidence' }).click();
   await expect(page.getByRole('heading', { name: 'Evidence', exact: true })).toBeVisible();
-  await page.getByLabel('Title').fill(`Playwright evidence pack ${stamp}`);
+  await page.getByRole('button', { name: 'Create evidence', exact: true }).click();
+  await page.getByRole('dialog').getByLabel('Title').fill(`Playwright evidence pack ${stamp}`);
   await page.getByRole('button', { name: 'Save draft' }).click();
   await expect(page.getByRole('heading', { name: `Playwright evidence pack ${stamp}` })).toBeVisible();
   await page.getByRole('button', { name: 'Map control' }).click();
@@ -56,6 +59,7 @@ test('login and critical audit evidence flows', async ({ page }) => {
 
   await page.getByRole('link', { name: 'Audits' }).click();
   await expect(page.getByRole('heading', { name: 'Audits', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Create audit', exact: true }).click();
   await page.getByLabel('Name').fill(`Playwright fieldwork audit ${stamp}`);
   await page.getByLabel('Scope').fill('Evidence collection for internet banking');
   await page.getByLabel('Start').fill('2026-12-01');
@@ -86,5 +90,18 @@ test('login and critical audit evidence flows', async ({ page }) => {
   await page.getByRole('link', { name: 'Assistant' }).click();
   await page.getByLabel('Question').fill('Was the information security policy approved?');
   await page.getByRole('button', { name: 'Ask assistant' }).click();
-  await expect(page.locator('article')).toBeVisible({ timeout: 60_000 });
+  await expect(page.locator('article').last()).toBeVisible({ timeout: 60_000 });
+});
+
+test('one language switch changes direction and survives reload', async ({ page }) => {
+  await page.goto('/login');
+  const toggle = page.locator('button.lang-switch');
+  await expect(toggle).toHaveCount(1);
+  await expect(toggle).toHaveText('فارسی');
+  await toggle.click();
+  await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
+  await page.reload();
+  await expect(toggle).toHaveText('English');
+  await toggle.click();
+  await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
 });

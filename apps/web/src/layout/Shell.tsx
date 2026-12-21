@@ -7,6 +7,8 @@ import { useAccess } from '../lib/useAccess';
 import { useI18n } from '../i18n/I18nProvider';
 import { LanguageSwitch } from '../components/LanguageSwitch';
 import {
+  AuditMark,
+  ToolIcon,
   IconAdmin,
   IconAssistant,
   IconAudits,
@@ -45,13 +47,19 @@ export function Shell() {
     ['/reports', t('reports'), IconReports],
     ['/admin', t('administration'), IconAdmin],
   ] as const;
-  const visibleNav = access.ready ? nav.filter(([to]) => access.can(PAGE_PERMISSION[to])) : [];
+  const groups = [
+    { label: t('workspaceGroup'), items: nav.slice(0, 4) },
+    { label: t('governanceGroup'), items: nav.slice(4, 8) },
+    { label: t('toolsGroup'), items: nav.slice(8) },
+  ];
+  const displayName = access.me.data?.displayName ?? t('signedIn');
+
   const notices = useQuery({
     queryKey: ['notifications'],
     queryFn: () =>
-      api<Array<{ id: string; title: string; body: string; href: string | null; status: string; createdAt: string }>>(
-        '/notifications',
-      ),
+      api<
+        Array<{ id: string; title: string; body: string; href: string | null; status: string; createdAt: string }>
+      >('/notifications'),
   });
   const markRead = useMutation({
     mutationFn: (id: string) => api(`/notifications/${id}/read`, { method: 'POST' }),
@@ -68,14 +76,35 @@ export function Shell() {
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
-      if (event.key === 'Escape') setNavOpen(false);
+      if (event.key === 'Escape') {
+        setNavOpen(false);
+        setNoticesOpen(false);
+      }
+      if (
+        (event.ctrlKey || event.metaKey) &&
+        event.key.toLowerCase() === 'k' &&
+        !document.querySelector('dialog[open]')
+      ) {
+        const input = document.getElementById('global-search');
+        if (input) {
+          event.preventDefault();
+          input.focus();
+        }
+      }
     }
+    function outside(event: Event) {
+      if (event.target instanceof Element && !event.target.closest('.notice-anchor')) setNoticesOpen(false);
+    }
+    document.addEventListener('pointerdown', outside);
+    document.addEventListener('focusin', outside);
     function onResize() {
       setIsMobile(window.innerWidth <= 960);
     }
     window.addEventListener('keydown', onKey);
     window.addEventListener('resize', onResize);
     return () => {
+      document.removeEventListener('pointerdown', outside);
+      document.removeEventListener('focusin', outside);
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('resize', onResize);
     };
@@ -94,37 +123,81 @@ export function Shell() {
 
   return (
     <div className={`app-shell${navCollapsed ? ' nav-collapsed' : ''}${navOpen ? ' nav-open' : ''}`}>
-      {navOpen ? <button type="button" className="nav-backdrop" aria-label={t('closeMenu')} onClick={() => setNavOpen(false)} /> : null}
-      <aside className={`app-nav${navOpen ? ' open' : ''}`} aria-hidden={!menuOpen}>
+      {navOpen ? (
+        <button
+          type="button"
+          className="nav-backdrop"
+          aria-label={t('closeMenu')}
+          onClick={() => setNavOpen(false)}
+        />
+      ) : null}
+      <aside className={`app-nav${navOpen ? ' open' : ''}`} aria-hidden={!menuOpen} inert={!menuOpen}>
+        {isMobile && (
+          <button className="tool close-drawer" aria-label={t('closeMenu')} onClick={toggleNav}>
+            <ToolIcon name="close" />
+          </button>
+        )}
         <div className="brand-lockup">
-          <svg className="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
-            <rect x="3" y="3" width="26" height="26" rx="8" fill="var(--action)" />
-            <path d="M10 16.5 14 20.5 22.5 11.5" fill="none" stroke="var(--action-ink)" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
+          <AuditMark />
           <div>
             <p className="brand-org">{access.me.data?.organization.name ?? t('demoBank')}</p>
             <h1 className="brand-title">{t('brandTitle')}</h1>
           </div>
         </div>
         <nav className="mt-6 flex flex-col gap-1" aria-label={t('primaryNav')}>
-          {visibleNav.map(([to, label, Icon]) => (
-            <NavLink
-              key={to}
-              to={to}
-              end={to === '/'}
-              className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}
-              onClick={() => setNavOpen(false)}
-            >
-              <Icon />
-              {label}
-            </NavLink>
-          ))}
+          {groups.map(({ label: heading, items }) => {
+            const links = items.filter(([to]) => access.ready && access.can(PAGE_PERMISSION[to]));
+            if (!links.length) return null;
+            return (
+              <div key={heading} className="nav-section">
+                <p>{heading}</p>
+                {links.map(([to, label, Icon]) => (
+                  <NavLink
+                    key={to}
+                    to={to}
+                    end={to === '/'}
+                    className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}
+                    onClick={() => setNavOpen(false)}
+                  >
+                    <Icon />
+                    {label}
+                  </NavLink>
+                ))}
+              </div>
+            );
+          })}
         </nav>
+        <div className="account">
+          <span aria-hidden="true">{displayName.trim().slice(0, 1)}</span>
+          <div>
+            {displayName}
+            <small>{access.me.data?.email}</small>
+          </div>
+          <button
+            type="button"
+            className="tool"
+            aria-label={t('signOut')}
+            title={t('signOut')}
+            onClick={() => {
+              logout();
+              client.clear();
+              navigate('/login');
+            }}
+          >
+            <ToolIcon name="exit" />
+          </button>
+        </div>
       </aside>
-      <div className="app-main">
+      <div className="app-main" inert={isMobile && navOpen}>
         <header className="app-top">
-          <button type="button" className="btn nav-toggle" aria-expanded={menuOpen} onClick={toggleNav}>
-            {menuOpen ? t('closeMenu') : t('menu')}
+          <button
+            type="button"
+            className="tool nav-toggle"
+            aria-label={menuOpen ? t('closeMenu') : t('menu')}
+            aria-expanded={menuOpen}
+            onClick={toggleNav}
+          >
+            <ToolIcon name="menu" />
           </button>
           {access.can('search.read') ? (
             <form
@@ -143,69 +216,78 @@ export function Shell() {
                 <IconSearch />
                 <input
                   id="global-search"
+                  type="search"
+                  aria-keyshortcuts="Control+k Meta+k"
                   name="q"
                   placeholder={t('searchPlaceholder')}
                   className="field w-full"
                 />
+                <kbd dir="ltr">Ctrl K</kbd>
               </div>
             </form>
           ) : (
             <div className="toolbar-search" />
           )}
           <div className="toolbar-actions">
-          <button type="button" className="btn" onClick={() => setDark((v) => !v)}>
-            {dark ? t('lightMode') : t('darkMode')}
-          </button>
-          <LanguageSwitch />
-          <div className="relative">
-            <button type="button" className="btn" onClick={() => setNoticesOpen((value) => !value)}>
-              {t('notifications')}{unread > 0 ? ` (${unread})` : ''}
+            <button
+              type="button"
+              className="tool"
+              title={dark ? t('lightMode') : t('darkMode')}
+              onClick={() => setDark((v) => !v)}
+            >
+              <ToolIcon name={dark ? 'sun' : 'moon'} />
+              <span className="sr-only">{dark ? t('lightMode') : t('darkMode')}</span>
             </button>
-            {noticesOpen ? (
-              <div className="notice-pop">
-                {(notices.data?.length ?? 0) === 0 ? <p className="text-[var(--muted)]">{t('noNotifications')}</p> : null}
-                <ul className="space-y-2">
-                  {notices.data?.map((item) => (
-                    <li key={item.id} className="border-b border-[var(--rule)] pb-2">
-                      <p className="font-[500]">{item.title}</p>
-                      <p className="text-[13px] text-[var(--muted)]">{item.body}</p>
-                      <div className="mt-1 flex gap-2">
-                        {item.href ? (
-                          <button
-                            type="button"
-                            className="text-[13px]"
-                            onClick={() => {
-                              setNoticesOpen(false);
-                              setNavOpen(false);
-                              navigate(item.href!);
-                            }}
-                          >
-                            {t('open')}
-                          </button>
-                        ) : null}
-                        {item.status !== 'READ' ? (
-                          <button type="button" className="text-[13px]" onClick={() => markRead.mutate(item.id)}>
-                            {t('markRead')}
-                          </button>
-                        ) : null}
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ) : null}
-          </div>
-          <span className="user-chip">{access.me.data?.displayName ?? t('signedIn')}</span>
-          <button
-            type="button"
-            className="btn"
-            onClick={() => {
-              logout();
-              navigate('/login');
-            }}
-          >
-            {t('signOut')}
-          </button>
+            <LanguageSwitch />
+            <div className="relative notice-anchor">
+              <button
+                type="button"
+                className="tool"
+                aria-expanded={noticesOpen}
+                title={t('notifications')}
+                onClick={() => setNoticesOpen((value) => !value)}
+              >
+                <ToolIcon name="bell" />
+                <span className="sr-only">{t('notifications')}</span>
+                {unread > 0 && <b>{unread}</b>}
+              </button>
+              {noticesOpen ? (
+                <div className="notice-pop">
+                  <h3>{t('notifications')}</h3>
+                  {(notices.data?.length ?? 0) === 0 ? (
+                    <p className="text-[var(--muted)]">{t('noNotifications')}</p>
+                  ) : null}
+                  <ul className="space-y-2">
+                    {notices.data?.map((item) => (
+                      <li key={item.id} className="border-b border-[var(--rule)] pb-2">
+                        <p className="font-[500]">{item.title}</p>
+                        <p className="text-[13px] text-[var(--muted)]">{item.body}</p>
+                        <div className="mt-1 flex gap-2">
+                          {item.href ? (
+                            <button
+                              type="button"
+                              className="text-[13px]"
+                              onClick={() => {
+                                setNoticesOpen(false);
+                                setNavOpen(false);
+                                navigate(item.href!);
+                              }}
+                            >
+                              {t('open')}
+                            </button>
+                          ) : null}
+                          {item.status !== 'READ' ? (
+                            <button type="button" className="text-[13px]" onClick={() => markRead.mutate(item.id)}>
+                              {t('markRead')}
+                            </button>
+                          ) : null}
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
+            </div>
           </div>
         </header>
         <main className="app-content">

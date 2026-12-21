@@ -10,7 +10,12 @@ function Svg({ children, className }: { children: ReactNode; className?: string 
   );
 }
 
-const stroke = { stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const };
+const stroke = {
+  stroke: 'currentColor',
+  strokeWidth: 1.8,
+  strokeLinecap: 'round' as const,
+  strokeLinejoin: 'round' as const,
+};
 
 export function IconDashboard(props: IconProps) {
   return (
@@ -54,7 +59,10 @@ export function IconControls(props: IconProps) {
   return (
     <Svg {...props}>
       <circle cx="12" cy="12" r="3.2" {...stroke} />
-      <path d="M12 4.5v2.2M12 17.3v2.2M4.5 12h2.2M17.3 12h2.2M6.6 6.6l1.6 1.6M15.8 15.8l1.6 1.6M17.4 6.6l-1.6 1.6M8.2 15.8l-1.6 1.6" {...stroke} />
+      <path
+        d="M12 4.5v2.2M12 17.3v2.2M4.5 12h2.2M17.3 12h2.2M6.6 6.6l1.6 1.6M15.8 15.8l1.6 1.6M17.4 6.6l-1.6 1.6M8.2 15.8l-1.6 1.6"
+        {...stroke}
+      />
     </Svg>
   );
 }
@@ -89,7 +97,10 @@ export function IconFindings(props: IconProps) {
 export function IconAssistant(props: IconProps) {
   return (
     <Svg {...props}>
-      <path d="M5.5 6.5h13A1.5 1.5 0 0 1 20 8v7a1.5 1.5 0 0 1-1.5 1.5H10L6 20v-3.5H5.5A1.5 1.5 0 0 1 4 15V8a1.5 1.5 0 0 1 1.5-1.5Z" {...stroke} />
+      <path
+        d="M5.5 6.5h13A1.5 1.5 0 0 1 20 8v7a1.5 1.5 0 0 1-1.5 1.5H10L6 20v-3.5H5.5A1.5 1.5 0 0 1 4 15V8a1.5 1.5 0 0 1 1.5-1.5Z"
+        {...stroke}
+      />
       <path d="M8.5 11h7M8.5 14h4.5" {...stroke} />
     </Svg>
   );
@@ -125,6 +136,34 @@ export function IconSend(props: IconProps) {
   return (
     <Svg {...props}>
       <path d="M4.5 12 19 5.5 14.5 19 12 13.2 4.5 12Z" {...stroke} />
+    </Svg>
+  );
+}
+
+export function AuditMark() {
+  return (
+    <svg className="brand-mark" viewBox="0 0 36 36" aria-hidden="true">
+      <path fill="#9be5bd" d="M1 27 15 3h7L8 27zm10 0L23 6l4 7-8 14z" />
+      <path fill="#fff" d="m22 27 6.5-11L35 27z" />
+    </svg>
+  );
+}
+
+const paths = {
+  menu: 'M3 5h18v14H3z M9 5v14',
+  bell: 'M5 11a7 7 0 1 1 14 0l2 6H3z M10 20q2 3 4 0',
+  moon: 'M21 14A9 9 0 0 1 10 3a9 9 0 1 0 11 11Z',
+  sun: 'M7 12a5 5 0 1 0 10 0a5 5 0 1 0-10 0 M12 1v2m0 18v2M1 12h2m18 0h2M4 4l1 1m14 14 1 1M4 20l1-1M19 5l1-1',
+  exit: 'M10 4H4v16h6 M9 12h12m-5-5 5 5-5 5',
+  close: 'M6 6l12 12M6 18 18 6',
+  plus: 'M5 12h14M12 5v14',
+  eye: 'M2 12Q12 -3 22 12Q12 27 2 12ZM9 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0',
+};
+
+export function ToolIcon({ name }: { name: keyof typeof paths }) {
+  return (
+    <Svg>
+      <path d={paths[name]} {...stroke} />
     </Svg>
   );
 }

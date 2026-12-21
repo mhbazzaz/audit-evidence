@@ -8,11 +8,16 @@ const INDEX = 'aem-chunks';
 @Injectable()
 export class SearchService {
   private readonly logger = new Logger(SearchService.name);
-  private readonly client = new Client({ node: process.env.ELASTICSEARCH_URL ?? 'http://localhost:9200' });
+  private readonly client = new Client({ maxRetries: 0, requestTimeout: 2500, node: process.env.ELASTICSEARCH_URL ?? 'http://localhost:9200' });
+
+  private indexReady = false;
+  private retryAfter = 0;
 
   constructor(private readonly prisma: PrismaService) {}
 
   async ensureIndex() {
+    if (this.indexReady) return true;
+    if (Date.now() < this.retryAfter) return false;
     try {
       const exists = await this.client.indices.exists({ index: INDEX });
       if (!exists) {
@@ -31,8 +36,12 @@ export class SearchService {
           },
         });
       }
+      this.indexReady = true;
+      return true;
     } catch (error) {
       this.logger.warn(`Elasticsearch index setup failed: ${String(error)}`);
+      this.retryAfter = Date.now() + 10000;
+      return false;
     }
   }
 
@@ -47,19 +56,22 @@ export class SearchService {
     content: string;
   }) {
     try {
-      await this.ensureIndex();
+      if (!(await this.ensureIndex())) return false;
       await this.client.index({
         index: INDEX,
         id: input.id,
         document: input,
-        refresh: true,
+        refresh: false,
       });
+      return true;
     } catch (error) {
+      this.indexReady = false;
       this.logger.warn(`Elasticsearch index failed: ${String(error)}`);
+      return false;
     }
   }
 
-  async lexicalSearch(organizationId: string, query: string, limit = 8): Promise<RetrievedChunk[]> {
+  async lexicalSearch(organizationId: string, query: string, limit = 8, documentIds?: string[]): Promise<RetrievedChunk[]> {
     let elastic: RetrievedChunk[];
     try {
       const result = await this.client.search({
@@ -67,12 +79,21 @@ export class SearchService {
         size: limit,
         query: {
           bool: {
-            filter: [{ term: { organizationId } }],
+            filter: [{ term: { organizationId } }, ...(documentIds ? [{ terms: { documentId: documentIds } }] : [])],
             must: [{ multi_match: { query, fields: ['content', 'documentTitle'] } }],
           },
         },
       });
-      elastic = result.hits.hits.map((hit) => {
+      // Ignore stale Elasticsearch entries after reprocessing or soft deletion.
+      const current = await this.prisma.documentChunk.findMany({
+        where: {
+          id: { in: result.hits.hits.map(hit => hit._id).filter((id): id is string => !!id) },
+          version: { document: { organizationId, deletedAt: null, id: documentIds ? { in: documentIds } : undefined } },
+        },
+        select: { id: true },
+      });
+      const ids = new Set(current.map(row => row.id));
+      elastic = result.hits.hits.filter(hit => hit._id && ids.has(hit._id)).map((hit) => {
         const source = hit._source as RetrievedChunk & { organizationId: string };
         return {
           documentId: source.documentId,
@@ -86,13 +107,13 @@ export class SearchService {
       });
     } catch (error) {
       this.logger.warn(`Elasticsearch search failed, falling back to PostgreSQL: ${String(error)}`);
-      return this.postgresSearch(organizationId, query, limit);
+      return this.postgresSearch(organizationId, query, limit, documentIds);
     }
 
-    const postgres = await this.postgresSearch(organizationId, query, limit);
-    const seen = new Set(elastic.map((chunk) => `${chunk.documentId}:${chunk.chunkIndex}`));
+    const postgres = await this.postgresSearch(organizationId, query, limit, documentIds);
+    const seen = new Set(elastic.map((chunk) => `${chunk.documentId}:${chunk.version}:${chunk.chunkIndex}`));
     for (const chunk of postgres) {
-      const key = `${chunk.documentId}:${chunk.chunkIndex}`;
+      const key = `${chunk.documentId}:${chunk.version}:${chunk.chunkIndex}`;
       if (!seen.has(key)) {
         elastic.push(chunk);
         seen.add(key);
@@ -101,11 +122,11 @@ export class SearchService {
     return elastic.slice(0, limit);
   }
 
-  async postgresSearch(organizationId: string, query: string, limit = 8): Promise<RetrievedChunk[]> {
+  async postgresSearch(organizationId: string, query: string, limit = 8, documentIds?: string[]): Promise<RetrievedChunk[]> {
     const rows = await this.prisma.documentChunk.findMany({
       where: {
         content: { contains: query, mode: 'insensitive' },
-        version: { document: { organizationId, deletedAt: null } },
+        version: { document: { organizationId, deletedAt: null, id: documentIds ? { in: documentIds } : undefined } },
       },
       include: { version: { include: { document: true } } },
       take: limit,
@@ -121,7 +142,7 @@ export class SearchService {
     }));
   }
 
-  async semanticSearch(organizationId: string, embedding: number[], limit = 8): Promise<RetrievedChunk[]> {
+  async semanticSearch(organizationId: string, embedding: number[], limit = 8, documentIds?: string[]): Promise<RetrievedChunk[]> {
     const vector = `[${embedding.join(',')}]`;
     const rows = await this.prisma.$queryRawUnsafe<
       Array<{
@@ -140,11 +161,13 @@ export class SearchService {
        JOIN "DocumentVersion" v ON v.id = c."versionId"
        JOIN "Document" d ON d.id = v."documentId"
        WHERE d."organizationId" = $2::uuid AND d."deletedAt" IS NULL AND c.embedding IS NOT NULL
+         AND ($4::uuid[] IS NULL OR d.id = ANY($4::uuid[]))
        ORDER BY c.embedding <=> $1::vector
        LIMIT $3`,
       vector,
       organizationId,
       limit,
+      documentIds ?? null,
     );
     return rows;
   }

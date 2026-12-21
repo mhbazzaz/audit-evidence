@@ -4,6 +4,8 @@ COPY package.json package-lock.json* ./
 COPY apps/web/package.json apps/web/package.json
 RUN npm install --workspace=apps/web
 COPY apps/web apps/web
+ARG VITE_KEYCLOAK_TOKEN_URL
+ARG VITE_KEYCLOAK_CLIENT_ID
 RUN npm run build --workspace=apps/web
 
 FROM nginx:1.27-alpine

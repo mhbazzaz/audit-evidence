@@ -1,6 +1,8 @@
 import { readStoredLocale } from '../i18n/I18nProvider';
 import { dictionaries } from '../i18n/messages';
 
+const tokenUrl = import.meta.env.VITE_KEYCLOAK_TOKEN_URL || 'http://localhost:8080/realms/aem/protocol/openid-connect/token';
+const clientId = import.meta.env.VITE_KEYCLOAK_CLIENT_ID || 'aem-web';
 const TOKEN_KEY = 'aem.token';
 const REFRESH_KEY = 'aem.refresh';
 
@@ -35,10 +37,10 @@ async function refreshAccessToken() {
   if (!refresh) return false;
   const body = new URLSearchParams({
     grant_type: 'refresh_token',
-    client_id: 'aem-web',
+    client_id: clientId,
     refresh_token: refresh,
   });
-  const response = await fetch('http://localhost:8080/realms/aem/protocol/openid-connect/token', {
+  const response = await fetch(tokenUrl, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body,
@@ -88,11 +90,11 @@ export async function api<T>(path: string, init: RequestInit = {}, retried = fal
 export async function loginWithPassword(username: string, password: string) {
   const body = new URLSearchParams({
     grant_type: 'password',
-    client_id: 'aem-web',
+    client_id: clientId,
     username,
     password,
   });
-  const response = await fetch('http://localhost:8080/realms/aem/protocol/openid-connect/token', {
+  const response = await fetch(tokenUrl, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body,

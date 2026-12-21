@@ -120,5 +120,7 @@ export function answerLooksGrounded(answer: string, citations: Citation[]): bool
   if (citations.length === 0) {
     return /insufficient|کافی نیست/i.test(answer);
   }
-  return citations.some((citation) => answer.includes(citation.documentTitle) || /\[\d+]/.test(answer));
+  const references = Array.from(answer.matchAll(/\[(\d+)\]/g), match => Number(match[1]));
+  if (references.length) return references.every(index => index >= 1 && index <= citations.length);
+  return citations.some(citation => citation.documentTitle && answer.includes(citation.documentTitle));
 }

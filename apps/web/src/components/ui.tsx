@@ -3,15 +3,7 @@ import { useI18n } from '../i18n/I18nProvider';
 import { isPermissionError } from '../lib/access';
 import { statusTone } from '../lib/status';
 
-export function PageHeader({
-  title,
-  scope,
-  actions,
-}: {
-  title: string;
-  scope?: string;
-  actions?: ReactNode;
-}) {
+export function PageHeader({ title, scope, actions }: { title: string; scope?: string; actions?: ReactNode }) {
   return (
     <header className="page-hero">
       <div className="page-hero-copy">
@@ -41,7 +33,11 @@ export function ErrorText({ error }: { error: unknown }) {
   const { t } = useI18n();
   if (!error) return null;
   if (isPermissionError(error)) return null;
-  return <p className="text-[var(--danger)]">{error instanceof Error ? error.message : t('somethingWrong')}</p>;
+  return (
+    <p role="alert" className="text-[var(--danger)]">
+      {error instanceof Error ? error.message : t('somethingWrong')}
+    </p>
+  );
 }
 
 export function LoadingBlock({ label }: { label: string }) {
@@ -56,8 +52,8 @@ export function LoadingBlock({ label }: { label: string }) {
 
 export function Table({ headers, children }: { headers: string[]; children: ReactNode }) {
   return (
-    <div className="table-wrap">
-      <table className="data-table w-full min-w-[640px] border-collapse text-start">
+    <div className="table-wrap" tabIndex={0}>
+      <table className="data-table w-full border-collapse text-start">
         <thead>
           <tr>
             {headers.map((header) => (

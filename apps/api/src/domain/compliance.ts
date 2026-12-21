@@ -4,6 +4,7 @@ export interface ControlCoverageInput {
   evidence: Array<{
     status: string;
     validUntil: Date | null;
+    validFrom?: Date | null;
   }>;
 }
 
@@ -20,8 +21,9 @@ export function isApprovedAndCurrent(
   status: string,
   validUntil: Date | null,
   now = new Date(),
+  validFrom?: Date | null,
 ): boolean {
-  if (status !== 'APPROVED') return false;
+  if (status !== 'APPROVED' || (validFrom && validFrom > now)) return false;
   if (!validUntil) return true;
   return validUntil.getTime() >= now.getTime();
 }
@@ -38,11 +40,11 @@ export function hasExpiredApprovedEvidence(
 export function computeCompliance(controls: ControlCoverageInput[], now = new Date()): ComplianceSnapshot {
   const applicableControls = controls.filter((control) => control.status === 'ACTIVE');
   const covered = applicableControls.filter((control) =>
-    control.evidence.some((item) => isApprovedAndCurrent(item.status, item.validUntil, now)),
+    control.evidence.some((item) => isApprovedAndCurrent(item.status, item.validUntil, now, item.validFrom)),
   ).length;
   const expired = applicableControls.filter(
     (control) =>
-      !control.evidence.some((item) => isApprovedAndCurrent(item.status, item.validUntil, now)) &&
+      !control.evidence.some((item) => isApprovedAndCurrent(item.status, item.validUntil, now, item.validFrom)) &&
       hasExpiredApprovedEvidence(control.evidence, now),
   ).length;
   const applicable = applicableControls.length;

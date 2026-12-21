@@ -5,4 +5,6 @@ export interface AuthUser {
   displayName: string;
   permissions: string[];
   roles: string[];
+  clearanceRank?: number;
+  primaryUnitId?: string | null;
 }

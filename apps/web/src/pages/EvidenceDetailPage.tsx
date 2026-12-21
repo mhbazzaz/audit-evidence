@@ -21,7 +21,7 @@ type Submission = {
   revision: number;
   integrity: 'PINNED' | 'UNVERIFIED';
   submittedAt: string;
-  submittedBy: { displayName: string };
+  submittedBy: { id?: string; displayName: string };
   reviewDecision: string | null;
   reviewComment: string | null;
   reconciliationNote: string | null;
@@ -36,7 +36,7 @@ type EvidenceDetail = {
   status: string;
   validFrom: string | null;
   validUntil: string | null;
-  owner: { displayName: string };
+  owner: { id: string; displayName: string };
   reviewComment: string | null;
   controls: Array<{ control: { id: string; code: string; title: string } }>;
   documents: Array<{ document: { id: string; title: string } }>;
@@ -68,6 +68,11 @@ export function EvidenceDetailPage() {
     queryKey: ['evidence', id],
     queryFn: () => api<EvidenceDetail>(`/evidence/${id}`),
   });
+  const selfReview = Boolean(
+    query.data &&
+      access.me.data &&
+      (query.data.owner.id === access.me.data.id || query.data.currentSubmission?.submittedBy.id === access.me.data.id),
+  );
   const submissions = useQuery({
     queryKey: ['evidence', id, 'submissions'],
     queryFn: () => api<{ items: Submission[] }>(`/evidence/${id}/submissions`),
@@ -345,7 +350,8 @@ export function EvidenceDetailPage() {
             {t('submitEvidence')}
           </button>
           ) : null}
-          {canApprove && item.status === 'UNDER_REVIEW' ? (
+          {selfReview && item.status === 'UNDER_REVIEW' ? <p>{t('ownSubmissionBlocked')}</p> : null}
+          {canApprove && !selfReview && item.status === 'UNDER_REVIEW' ? (
           <form className="form-stack" onSubmit={(event) => review(event, `/evidence/${id}/approve`)}>
             <FormField id="approveComment" label={t('approvalComment')}>
               <input id="approveComment" name="comment" defaultValue={t('approvedDefault')} className="field" />
@@ -355,7 +361,7 @@ export function EvidenceDetailPage() {
             </button>
           </form>
           ) : null}
-          {canReject && item.status === 'UNDER_REVIEW' ? (
+          {canReject && !selfReview && item.status === 'UNDER_REVIEW' ? (
           <form className="form-stack" onSubmit={(event) => review(event, `/evidence/${id}/reject`)}>
             <FormField id="rejectComment" label={t('rejectionComment')}>
               <input id="rejectComment" name="comment" required className="field" />

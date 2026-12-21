@@ -33,6 +33,10 @@ import { RagService } from './ai/rag.service';
 import { AdminService } from './admin/admin.service';
 import { HealthController } from './health/health.controller';
 import { ApiController } from './http/api.controller';
+import { ScopeService } from './access/scope.service';
+import { OrganizationService } from './organization/organization.service';
+import { OutboxService } from './events/outbox.service';
+import { IdempotencyService } from './events/idempotency.service';
 
 @Module({
   imports: [
@@ -57,6 +61,10 @@ import { ApiController } from './http/api.controller';
     ComplianceService,
     RagService,
     AdminService,
+    ScopeService,
+    OrganizationService,
+    OutboxService,
+    IdempotencyService,
     OllamaProvider,
     LocalWorkflowEngine,
     CamundaWorkflowEngine,

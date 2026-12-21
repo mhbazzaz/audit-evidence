@@ -64,6 +64,10 @@ Uploads are `multipart/form-data` with field `file` and, on create, `title`.
 
 Submit pins the current ready `DocumentVersion` of each attached file, the checksum, the storage key, and a snapshot of mapped controls. Later replacements do not change that review set. `GET /evidence/:id` returns `currentSubmission`, `latestDocuments`, `versionDifference`, and `reviewIntegrity`. Legacy non-draft records migrated without a proven historical version are `UNVERIFIED`. Reconciliation records a note and leaves the original decision unchanged.
 
+Approve and reject refuse the owner or submitter with 403 unless a recorded substitute is active. Retriable submit, approve and reject commands accept `Idempotency-Key`. A replay with the same body returns the original result. A reused key with a different body returns 409.
+
+Date-only filters and deadlines accept Gregorian `YYYY-MM-DD` or Jalali `YYYY-MM-DD` / `YYYY/MM/DD`, including Persian digits.
+
 ## Audits and findings
 
 | Method | Path | Permission |
@@ -103,6 +107,19 @@ Submit pins the current ready `DocumentVersion` of each attached file, the check
 | PATCH | `/admin/users/:id/roles` | `admin.manage` |
 | GET | `/admin/audit-logs` | `admin.manage` |
 | POST | `/admin/reindex` | `admin.manage` |
+| GET | `/admin/outbox` | `admin.manage` |
+| POST | `/admin/outbox/:id/replay` | `admin.manage` |
+| GET | `/organization/units` | `admin.manage` |
+| POST | `/organization/units` | `admin.manage` |
+| PATCH | `/organization/units/:id` | `admin.manage` |
+| POST | `/organization/units/:id/members` | `admin.manage` |
+| GET | `/organization/classifications` | `control.read` |
+| GET | `/organization/assets` | `admin.manage` |
+| POST | `/organization/assets` | `admin.manage` |
+| GET | `/organization/delegations` | `admin.manage` |
+| POST | `/organization/delegations` | `admin.manage` |
+| GET | `/organization/substitutes` | `admin.manage` |
+| POST | `/organization/substitutes` | `admin.manage` |
 
 ## Health
 

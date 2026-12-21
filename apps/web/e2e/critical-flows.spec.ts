@@ -72,9 +72,17 @@ test('login and critical audit evidence flows', async ({ page }) => {
   await page.getByRole('link', { name: `Playwright evidence pack ${stamp}` }).click();
   await expect(page.getByText('Reviewed version 1')).toBeVisible();
   await expect(page.getByText('A newer version exists. Review still uses the submitted version.')).toBeVisible();
+  await expect(page.getByText('You cannot approve a submission you own or submitted.')).toBeVisible();
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await signIn(page, 'reviewer', 'Reviewer123!');
+  await page.getByRole('link', { name: 'Evidence' }).click();
+  await page.getByLabel('Filter evidence').fill(`Playwright evidence pack ${stamp}`);
+  await page.getByRole('link', { name: `Playwright evidence pack ${stamp}` }).click();
   await page.getByRole('button', { name: 'Approve evidence' }).click();
   await expect(page.getByText('Approved').first()).toBeVisible();
   await expect(page.getByText('Reviewed version 1')).toBeVisible();
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await signIn(page, 'admin', 'Admin123!');
 
   await page.getByRole('link', { name: 'Audits' }).click();
   await expect(page.getByRole('heading', { name: 'Audits', exact: true })).toBeVisible();

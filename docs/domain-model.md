@@ -85,3 +85,5 @@ The dashboard also lists missing evidence, expired evidence, pending reviews, an
 ## Tenant isolation
 
 Every business table carries `organizationId`. Services take the organization from the authenticated user, never from an untrusted client field alone. Cross-tenant IDs return 404.
+
+Organization units form a tree. Administrators, reviewers and audit managers see the whole tenant. Evidence owners and viewers see records in their membership units, descendant units, delegated units, or records they own. Classification rank must be at or below the user's clearance. Out-of-scope records return 404.

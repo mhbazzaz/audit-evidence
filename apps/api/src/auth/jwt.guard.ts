@@ -66,6 +66,8 @@ export class JwtGuard implements CanActivate {
       displayName: user.displayName,
       permissions,
       roles: roles.map((item) => item.role.name),
+      clearanceRank: user.clearanceRank,
+      primaryUnitId: user.primaryUnitId,
     };
     return true;
   }

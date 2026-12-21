@@ -23,6 +23,7 @@ import { CompliancePage } from './pages/CompliancePage';
 import { AssistantPage } from './pages/AssistantPage';
 import { ReportsPage } from './pages/ReportsPage';
 import { AdminPage } from './pages/AdminPage';
+import { OrganizationPage } from './pages/OrganizationPage';
 import { SearchPage } from './pages/SearchPage';
 
 function RequireAuth({ children }: { children: ReactNode }) {
@@ -77,6 +78,7 @@ export default function App() {
         <Route path="assistant" element={<RequireAccess><AssistantPage /></RequireAccess>} />
         <Route path="reports" element={<RequireAccess><ReportsPage /></RequireAccess>} />
         <Route path="admin" element={<RequireAccess><AdminPage /></RequireAccess>} />
+        <Route path="organization" element={<RequireAccess><OrganizationPage /></RequireAccess>} />
         <Route path="search" element={<RequireAccess><SearchPage /></RequireAccess>} />
       </Route>
     </Routes>

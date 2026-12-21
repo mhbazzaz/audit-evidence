@@ -90,23 +90,32 @@ enum NotificationStatus {
 }
 
 model Organization {
-  id        String   @id @default(uuid()) @db.Uuid
-  name      String
-  slug      String   @unique
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id              String   @id @default(uuid()) @db.Uuid
+  name            String
+  slug            String   @unique
+  timezone        String   @default("Asia/Tehran")
+  calendarPolicy  String   @default("LOCALE")
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
 
-  users         User[]
-  roles         Role[]
-  standards     Standard[]
-  documents     Document[]
-  evidence      Evidence[]
-  submissions   EvidenceSubmission[]
-  audits        Audit[]
-  findings      Finding[]
-  notifications Notification[]
-  auditLogs     AuditLog[]
-  workflows     WorkflowInstance[]
+  users              User[]
+  roles              Role[]
+  standards          Standard[]
+  documents          Document[]
+  evidence           Evidence[]
+  submissions        EvidenceSubmission[]
+  audits             Audit[]
+  findings           Finding[]
+  notifications      Notification[]
+  auditLogs          AuditLog[]
+  workflows          WorkflowInstance[]
+  units              OrganizationUnit[]
+  classifications    DataClassification[]
+  assets             Asset[]
+  delegatedScopes    DelegatedScope[]
+  substitutes        ApprovalSubstitute[]
+  outboxEvents       OutboxEvent[]
+  idempotencyRecords IdempotencyRecord[]
 }
 
 model User {
@@ -116,11 +125,19 @@ model User {
   email          String
   displayName    String
   status         UserStatus @default(ACTIVE)
+  clearanceRank  Int        @default(100)
+  primaryUnitId  String?    @db.Uuid
   createdAt      DateTime   @default(now())
   updatedAt      DateTime   @updatedAt
 
   organization Organization @relation(fields: [organizationId], references: [id])
   roles        UserRole[]
+  primaryUnit  OrganizationUnit? @relation("PrimaryUnit", fields: [primaryUnitId], references: [id])
+  memberships  UnitMembership[]
+  grantedScopes DelegatedScope[] @relation("ScopeGrantor")
+  receivedScopes DelegatedScope[] @relation("ScopeGrantee")
+  substitutesFor ApprovalSubstitute[] @relation("SubstitutePrincipal")
+  actingAsSubstitute ApprovalSubstitute[] @relation("SubstituteActor")
 
   ownedEvidence     Evidence[]     @relation("EvidenceOwner")
   submittedEvidence EvidenceSubmission[] @relation("SubmissionSubmitter")
@@ -253,11 +270,15 @@ model Document {
   description    String?
   status         DocumentStatus @default(UPLOADED)
   currentVersion Int            @default(1)
+  unitId         String?        @db.Uuid
+  classificationId String?      @db.Uuid
   deletedAt      DateTime?
   createdAt      DateTime       @default(now())
   updatedAt      DateTime       @updatedAt
 
   organization Organization      @relation(fields: [organizationId], references: [id])
+  unit         OrganizationUnit? @relation(fields: [unitId], references: [id])
+  classification DataClassification? @relation(fields: [classificationId], references: [id])
   versions     DocumentVersion[]
   evidence     EvidenceDocument[]
   submissions  EvidenceSubmissionDocument[]
@@ -315,12 +336,16 @@ model Evidence {
   reviewedById   String?        @db.Uuid
   reviewComment  String?
   currentSubmissionId String?   @db.Uuid
+  unitId         String?        @db.Uuid
+  classificationId String?      @db.Uuid
   deletedAt      DateTime?
   createdAt      DateTime       @default(now())
   updatedAt      DateTime       @updatedAt
 
   organization Organization       @relation(fields: [organizationId], references: [id])
   owner        User               @relation("EvidenceOwner", fields: [ownerId], references: [id])
+  unit         OrganizationUnit?  @relation(fields: [unitId], references: [id])
+  classification DataClassification? @relation(fields: [classificationId], references: [id])
   controls     EvidenceControl[]
   documents    EvidenceDocument[]
   history      EvidenceHistory[]
@@ -441,11 +466,15 @@ model Audit {
   status         AuditStatus @default(PLANNED)
   startsOn       DateTime
   endsOn         DateTime
+  unitId         String?     @db.Uuid
+  classificationId String?   @db.Uuid
   createdAt      DateTime    @default(now())
   updatedAt      DateTime    @updatedAt
 
   organization Organization    @relation(fields: [organizationId], references: [id])
   owner        User            @relation("AuditOwner", fields: [ownerId], references: [id])
+  unit         OrganizationUnit? @relation(fields: [unitId], references: [id])
+  classification DataClassification? @relation(fields: [classificationId], references: [id])
   standards    AuditStandard[]
   controls     AuditControl[]
   requests     AuditRequest[]
@@ -516,10 +545,14 @@ model Finding {
   ownerId        String          @db.Uuid
   dueDate        DateTime
   status         FindingStatus   @default(OPEN)
+  unitId         String?         @db.Uuid
+  classificationId String?       @db.Uuid
   createdAt      DateTime        @default(now())
   updatedAt      DateTime        @updatedAt
 
   organization Organization  @relation(fields: [organizationId], references: [id])
+  unit         OrganizationUnit? @relation(fields: [unitId], references: [id])
+  classification DataClassification? @relation(fields: [classificationId], references: [id])
   audit        Audit         @relation(fields: [auditId], references: [id], onDelete: Cascade)
   control      Control?      @relation(fields: [controlId], references: [id])
   evidence     Evidence?     @relation(fields: [evidenceId], references: [id])
@@ -606,4 +639,164 @@ model WorkflowInstance {
 
   @@unique([organizationId, type, businessKey])
   @@index([organizationId, type])
+}
+
+model OrganizationUnit {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  parentId       String?  @db.Uuid
+  code           String
+  name           String
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization       @relation(fields: [organizationId], references: [id])
+  parent       OrganizationUnit?  @relation("UnitTree", fields: [parentId], references: [id])
+  children     OrganizationUnit[] @relation("UnitTree")
+  members      UnitMembership[]
+  primaryUsers User[]             @relation("PrimaryUnit")
+  assets       Asset[]
+  documents    Document[]
+  evidence     Evidence[]
+  audits       Audit[]
+  findings     Finding[]
+  scopes       DelegatedScope[]
+
+  @@unique([organizationId, code])
+  @@index([organizationId, parentId])
+}
+
+model UnitMembership {
+  userId String @db.Uuid
+  unitId String @db.Uuid
+
+  user User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  unit OrganizationUnit @relation(fields: [unitId], references: [id], onDelete: Cascade)
+
+  @@id([userId, unitId])
+}
+
+model DataClassification {
+  id             String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  code           String
+  name           String
+  rank           Int
+  description    String?
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  documents    Document[]
+  evidence     Evidence[]
+  audits       Audit[]
+  findings     Finding[]
+  assets       Asset[]
+
+  @@unique([organizationId, code])
+}
+
+model Asset {
+  id               String  @id @default(uuid()) @db.Uuid
+  organizationId   String  @db.Uuid
+  unitId           String? @db.Uuid
+  classificationId String? @db.Uuid
+  code             String
+  name             String
+  description      String?
+
+  organization   Organization        @relation(fields: [organizationId], references: [id])
+  unit           OrganizationUnit?   @relation(fields: [unitId], references: [id])
+  classification DataClassification? @relation(fields: [classificationId], references: [id])
+
+  @@unique([organizationId, code])
+}
+
+model DelegatedScope {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  grantorId      String   @db.Uuid
+  granteeId      String   @db.Uuid
+  unitId         String   @db.Uuid
+  reason         String
+  startsAt       DateTime
+  endsAt         DateTime
+  createdAt      DateTime @default(now())
+
+  organization Organization     @relation(fields: [organizationId], references: [id])
+  grantor      User             @relation("ScopeGrantor", fields: [grantorId], references: [id])
+  grantee      User             @relation("ScopeGrantee", fields: [granteeId], references: [id])
+  unit         OrganizationUnit @relation(fields: [unitId], references: [id])
+
+  @@index([organizationId, granteeId, endsAt])
+}
+
+model ApprovalSubstitute {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  principalId    String   @db.Uuid
+  substituteId   String   @db.Uuid
+  reason         String
+  startsAt       DateTime
+  endsAt         DateTime
+  createdAt      DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  principal    User         @relation("SubstitutePrincipal", fields: [principalId], references: [id])
+  substitute   User         @relation("SubstituteActor", fields: [substituteId], references: [id])
+
+  @@index([organizationId, substituteId, endsAt])
+}
+
+model OutboxEvent {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String    @db.Uuid
+  eventId        String    @unique @db.Uuid
+  aggregateType  String
+  aggregateId    String    @db.Uuid
+  revision       Int
+  actorId        String?   @db.Uuid
+  correlationId  String?
+  schemaVersion  Int       @default(1)
+  type           String
+  payload        Json
+  createdAt      DateTime  @default(now())
+  publishedAt    DateTime?
+  attempts       Int       @default(0)
+  lastError      String?
+  deadLetteredAt DateTime?
+
+  organization Organization     @relation(fields: [organizationId], references: [id])
+  deliveries   OutboxDelivery[]
+
+  @@index([organizationId, publishedAt, createdAt])
+}
+
+model OutboxDelivery {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String    @db.Uuid
+  outboxEventId  String    @db.Uuid
+  eventId        String    @db.Uuid
+  consumer       String
+  status         String
+  attempts       Int       @default(0)
+  lastError      String?
+  deliveredAt    DateTime?
+  createdAt      DateTime  @default(now())
+
+  event OutboxEvent @relation(fields: [outboxEventId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, consumer, eventId])
+  @@index([outboxEventId])
+}
+
+model IdempotencyRecord {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  key            String
+  digest         String
+  response       Json
+  createdAt      DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+
+  @@unique([organizationId, key])
 }

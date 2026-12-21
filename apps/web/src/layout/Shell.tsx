@@ -45,6 +45,7 @@ export function Shell() {
     ['/findings', t('findings'), IconFindings],
     ['/assistant', t('assistant'), IconAssistant],
     ['/reports', t('reports'), IconReports],
+    ['/organization', t('organization'), IconAdmin],
     ['/admin', t('administration'), IconAdmin],
   ] as const;
   const groups = [

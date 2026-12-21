@@ -27,13 +27,16 @@
     "@nestjs/swagger": "^11.2.0",
     "@nestjs/throttler": "^6.4.0",
     "@prisma/client": "^6.19.0",
+    "@xmldom/xmldom": "0.8.15",
     "bullmq": "^6.9.0",
     "class-transformer": "^0.5.1",
     "class-validator": "^0.15.1",
     "dotenv": "^18.0.10",
     "helmet": "^9.0.0",
     "ioredis": "^6.2.0",
+    "jalaali-js": "^2.0.1",
     "jose": "^6.3.1",
+    "jszip": "3.10.2",
     "mammoth": "^1.13.1",
     "minio": "^8.0.7",
     "multer": "^2.5.0",
@@ -41,9 +44,7 @@
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2",
     "tesseract.js": "^7.0.0",
-    "xlsx": "^0.18.5",
-    "jszip": "3.10.2",
-    "@xmldom/xmldom": "0.8.15"
+    "xlsx": "^0.18.5"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

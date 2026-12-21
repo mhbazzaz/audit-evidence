@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  Headers,
   Param,
   Patch,
   Post,
@@ -26,6 +27,9 @@ import { SearchService } from '../search/search.service';
 import { RagService } from '../ai/rag.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { AdminService } from '../admin/admin.service';
+import { OrganizationService } from '../organization/organization.service';
+import { OutboxService } from '../events/outbox.service';
+import { IdempotencyService } from '../events/idempotency.service';
 import { AuditStatus, FindingSeverity, RemediationStatus, RequestStatus } from '@prisma/client';
 import { parsePage, pageResult } from '../common/pagination';
 import { localeFromRequest, type Locale } from '../common/locale';
@@ -44,6 +48,9 @@ export class ApiController {
     private readonly rag: RagService,
     private readonly notifications: NotificationsService,
     private readonly admin: AdminService,
+    private readonly organization: OrganizationService,
+    private readonly outbox: OutboxService,
+    private readonly idempotency: IdempotencyService,
   ) {}
 
   @Get('auth/me')
@@ -111,13 +118,13 @@ export class ApiController {
   @Get('documents')
   @RequirePermissions('document.read')
   documentsList(@CurrentUser() user: AuthUser, @Query() query: { page?: string; pageSize?: string; q?: string; from?: string; to?: string }) {
-    return this.documents.list(user.organizationId, query);
+    return this.documents.list(user.organizationId, query, user);
   }
 
   @Get('documents/:id')
   @RequirePermissions('document.read')
   document(@CurrentUser() user: AuthUser, @Param('id') id: string) {
-    return this.documents.get(user.organizationId, id);
+    return this.documents.get(user.organizationId, id, user);
   }
 
   @Post('documents')
@@ -152,7 +159,7 @@ export class ApiController {
     @Query('version') version: string | undefined,
     @Res() res: Response,
   ) {
-    const file = await this.documents.download(user.organizationId, id, version ? Number(version) : undefined);
+    const file = await this.documents.download(user.organizationId, id, version ? Number(version) : undefined, user);
     res.attachment(file.version.fileName);
     res.setHeader('Content-Type', file.version.mimeType);
     res.send(file.buffer);
@@ -164,25 +171,25 @@ export class ApiController {
     @CurrentUser() user: AuthUser,
     @Query() query: { page?: string; pageSize?: string; q?: string; status?: string; from?: string; to?: string },
   ) {
-    return this.evidence.list(user.organizationId, query);
+    return this.evidence.list(user.organizationId, query, user);
   }
 
   @Get('evidence/:id')
   @RequirePermissions('evidence.read')
   evidenceItem(@CurrentUser() user: AuthUser, @Param('id') id: string) {
-    return this.evidence.get(user.organizationId, id);
+    return this.evidence.get(user.organizationId, id, user);
   }
 
   @Get('evidence/:id/submissions')
   @RequirePermissions('evidence.read')
   evidenceSubmissions(@CurrentUser() user: AuthUser, @Param('id') id: string) {
-    return this.evidence.listSubmissions(user.organizationId, id);
+    return this.evidence.listSubmissions(user.organizationId, id, user);
   }
 
   @Get('evidence/:id/export')
   @RequirePermissions('evidence.read')
   evidenceExport(@CurrentUser() user: AuthUser, @Param('id') id: string) {
-    return this.evidence.exportReview(user.organizationId, id);
+    return this.evidence.exportReview(user.organizationId, id, user);
   }
 
   @Get('evidence/:id/submissions/:submissionId/documents/:versionId/download')
@@ -194,7 +201,7 @@ export class ApiController {
     @Param('versionId') versionId: string,
     @Res() res: Response,
   ) {
-    const file = await this.evidence.downloadSubmissionDocument(user.organizationId, id, submissionId, versionId);
+    const file = await this.evidence.downloadSubmissionDocument(user.organizationId, id, submissionId, versionId, user);
     res.attachment(file.version.fileName);
     res.setHeader('Content-Type', file.version.mimeType);
     res.send(file.buffer);
@@ -242,8 +249,15 @@ export class ApiController {
 
   @Post('evidence/:id/submit')
   @RequirePermissions('evidence.submit')
-  submit(@CurrentUser() user: AuthUser, @Param('id') id: string, @Req() req: Request) {
-    return this.evidence.submit(user, id, req.ip);
+  submit(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Req() req: Request,
+    @Headers('idempotency-key') idempotencyKey?: string,
+  ) {
+    return this.idempotency.replayOrStore(user.organizationId, idempotencyKey, { id, action: 'submit' }, () =>
+      this.evidence.submit(user, id, req.ip),
+    );
   }
 
   @Post('evidence/:id/approve')
@@ -253,8 +267,11 @@ export class ApiController {
     @Param('id') id: string,
     @Body() body: { comment?: string },
     @Req() req: Request,
+    @Headers('idempotency-key') idempotencyKey?: string,
   ) {
-    return this.evidence.approve(user, id, body.comment, req.ip);
+    return this.idempotency.replayOrStore(user.organizationId, idempotencyKey, { id, action: 'approve', ...body }, () =>
+      this.evidence.approve(user, id, body.comment, req.ip),
+    );
   }
 
   @Post('evidence/:id/reject')
@@ -264,8 +281,11 @@ export class ApiController {
     @Param('id') id: string,
     @Body() body: { comment: string },
     @Req() req: Request,
+    @Headers('idempotency-key') idempotencyKey?: string,
   ) {
-    return this.evidence.reject(user, id, body.comment, req.ip);
+    return this.idempotency.replayOrStore(user.organizationId, idempotencyKey, { id, action: 'reject', ...body }, () =>
+      this.evidence.reject(user, id, body.comment, req.ip),
+    );
   }
 
   @Post('evidence/:id/reconcile')
@@ -282,13 +302,13 @@ export class ApiController {
   @Get('audits')
   @RequirePermissions('audit.read')
   auditsList(@CurrentUser() user: AuthUser, @Query() query: { page?: string; pageSize?: string; q?: string; from?: string; to?: string; status?: string }) {
-    return this.audits.list(user.organizationId, query);
+    return this.audits.list(user.organizationId, query, user);
   }
 
   @Get('audits/:id')
   @RequirePermissions('audit.read')
   audit(@CurrentUser() user: AuthUser, @Param('id') id: string) {
-    return this.audits.get(user.organizationId, id);
+    return this.audits.get(user.organizationId, id, user);
   }
 
   @Post('audits')
@@ -352,13 +372,13 @@ export class ApiController {
   @Get('findings')
   @RequirePermissions('audit.read')
   findings(@CurrentUser() user: AuthUser, @Query() query: { page?: string; pageSize?: string; status?: string; from?: string; to?: string }) {
-    return this.audits.listFindings(user.organizationId, query);
+    return this.audits.listFindings(user.organizationId, query, user);
   }
 
   @Get('findings/:id')
   @RequirePermissions('audit.read')
   finding(@CurrentUser() user: AuthUser, @Param('id') id: string) {
-    return this.audits.getFinding(user.organizationId, id);
+    return this.audits.getFinding(user.organizationId, id, user);
   }
 
   @Post('findings/:id/remediations')
@@ -468,5 +488,92 @@ export class ApiController {
   @RequirePermissions('admin.manage')
   reindex(@CurrentUser() user: AuthUser) {
     return this.admin.reindex(user.organizationId);
+  }
+
+  @Get('organization/units')
+  @RequirePermissions('admin.manage')
+  units(@CurrentUser() user: AuthUser) {
+    return this.organization.listUnits(user.organizationId);
+  }
+
+  @Post('organization/units')
+  @RequirePermissions('admin.manage')
+  createUnit(@CurrentUser() user: AuthUser, @Body() body: { code: string; name: string; parentId?: string }) {
+    return this.organization.createUnit(user, body);
+  }
+
+  @Patch('organization/units/:id')
+  @RequirePermissions('admin.manage')
+  moveUnit(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() body: { parentId: string | null }) {
+    return this.organization.moveUnit(user, id, body.parentId);
+  }
+
+  @Post('organization/units/:id/members')
+  @RequirePermissions('admin.manage')
+  addMember(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() body: { userId: string }) {
+    return this.organization.addMember(user, id, body.userId);
+  }
+
+  @Get('organization/classifications')
+  @RequirePermissions('control.read')
+  classifications(@CurrentUser() user: AuthUser) {
+    return this.organization.listClassifications(user.organizationId);
+  }
+
+  @Get('organization/assets')
+  @RequirePermissions('admin.manage')
+  assets(@CurrentUser() user: AuthUser) {
+    return this.organization.listAssets(user.organizationId);
+  }
+
+  @Post('organization/assets')
+  @RequirePermissions('admin.manage')
+  createAsset(
+    @CurrentUser() user: AuthUser,
+    @Body() body: { code: string; name: string; description?: string; unitId?: string; classificationId?: string },
+  ) {
+    return this.organization.createAsset(user, body);
+  }
+
+  @Get('organization/delegations')
+  @RequirePermissions('admin.manage')
+  delegations(@CurrentUser() user: AuthUser) {
+    return this.organization.listDelegations(user.organizationId);
+  }
+
+  @Post('organization/delegations')
+  @RequirePermissions('admin.manage')
+  delegate(
+    @CurrentUser() user: AuthUser,
+    @Body() body: { granteeId: string; unitId: string; reason: string; startsAt: string; endsAt: string },
+  ) {
+    return this.organization.delegate(user, body);
+  }
+
+  @Get('organization/substitutes')
+  @RequirePermissions('admin.manage')
+  substitutes(@CurrentUser() user: AuthUser) {
+    return this.organization.listSubstitutes(user.organizationId);
+  }
+
+  @Post('organization/substitutes')
+  @RequirePermissions('admin.manage')
+  substitute(
+    @CurrentUser() user: AuthUser,
+    @Body() body: { principalId: string; substituteId: string; reason: string; startsAt: string; endsAt: string },
+  ) {
+    return this.organization.substitute(user, body);
+  }
+
+  @Get('admin/outbox')
+  @RequirePermissions('admin.manage')
+  outboxEvents(@CurrentUser() user: AuthUser, @Query('deadLetters') deadLetters?: string) {
+    return this.outbox.list(user.organizationId, deadLetters === 'true');
+  }
+
+  @Post('admin/outbox/:id/replay')
+  @RequirePermissions('admin.manage')
+  replayOutbox(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.outbox.replay(user.organizationId, id);
   }
 }

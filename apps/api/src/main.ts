@@ -18,7 +18,7 @@ async function bootstrap() {
   app.enableCors({
     origin: process.env.WEB_ORIGIN ?? 'http://localhost:5173',
     credentials: true,
-    allowedHeaders: ['Content-Type', 'Authorization', 'Accept-Language', 'X-Language', 'X-Correlation-Id'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'Accept-Language', 'X-Language', 'X-Correlation-Id', 'Idempotency-Key'],
   });
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
   app.useGlobalFilters(new HttpExceptionFilter());

@@ -78,6 +78,41 @@ async function main() {
     await prisma.userRole.create({ data: { userId: user.id, roleId: roles[item.role] } });
   }
 
+  const root = await prisma.organizationUnit.upsert({
+    where: { organizationId_code: { organizationId: organization.id, code: 'ROOT' } },
+    update: { name: organization.name },
+    create: { organizationId: organization.id, code: 'ROOT', name: organization.name },
+  });
+  await prisma.organizationUnit.upsert({
+    where: { organizationId_code: { organizationId: organization.id, code: 'TECH' } },
+    update: { name: 'Technology Operations', parentId: root.id },
+    create: { organizationId: organization.id, code: 'TECH', name: 'Technology Operations', parentId: root.id },
+  });
+  for (const classification of [
+    { code: 'PUBLIC', name: 'Public', rank: 10 },
+    { code: 'INTERNAL', name: 'Internal', rank: 30 },
+    { code: 'CONFIDENTIAL', name: 'Confidential', rank: 60 },
+    { code: 'RESTRICTED', name: 'Restricted', rank: 90 },
+  ]) {
+    await prisma.dataClassification.upsert({
+      where: { organizationId_code: { organizationId: organization.id, code: classification.code } },
+      update: { name: classification.name, rank: classification.rank },
+      create: { organizationId: organization.id, ...classification },
+    });
+  }
+  for (const userId of Object.values(userIds)) {
+    await prisma.user.update({ where: { id: userId }, data: { primaryUnitId: root.id, clearanceRank: 100 } });
+    await prisma.unitMembership.upsert({
+      where: { userId_unitId: { userId, unitId: root.id } },
+      update: {},
+      create: { userId, unitId: root.id },
+    });
+  }
+  await prisma.document.updateMany({ where: { organizationId: organization.id, unitId: null }, data: { unitId: root.id } });
+  await prisma.evidence.updateMany({ where: { organizationId: organization.id, unitId: null }, data: { unitId: root.id } });
+  await prisma.audit.updateMany({ where: { organizationId: organization.id, unitId: null }, data: { unitId: root.id } });
+  await prisma.finding.updateMany({ where: { organizationId: organization.id, unitId: null }, data: { unitId: root.id } });
+
   const iso27001 = await prisma.standard.upsert({
     where: { organizationId_code_version: { organizationId: organization.id, code: 'ISO27001', version: '2022' } },
     update: {},
@@ -184,6 +219,7 @@ async function main() {
         organizationId: organization.id,
         title,
         status: 'READY',
+        unitId: root.id,
         versions: {
           create: {
             version: 1,
@@ -215,6 +251,7 @@ async function main() {
         description: title,
         status,
         ownerId: userIds['Evidence Owner'],
+        unitId: root.id,
         validUntil,
         controls: { create: { controlId: controlIds[controlCode] } },
         documents: { create: { documentId } },
@@ -315,6 +352,7 @@ async function main() {
         name: '2026 ISO 27001 surveillance audit',
         scope: 'Information security controls for internet banking, vulnerability management, and ICT continuity.',
         ownerId: userIds['Audit Manager'],
+        unitId: root.id,
         status: 'FIELDWORK',
         startsOn: new Date('2026-11-01'),
         endsOn: new Date('2027-01-31'),
@@ -356,6 +394,7 @@ async function main() {
         description: 'No 2026 disaster recovery test report is on file for core banking.',
         recommendation: 'Run the annual recovery test and attach the signed report before the audit closes.',
         ownerId: userIds['Evidence Owner'],
+        unitId: root.id,
         dueDate: new Date('2027-01-20'),
         status: 'OPEN',
       },

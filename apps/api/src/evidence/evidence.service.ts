@@ -10,6 +10,9 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { DocumentsService } from '../documents/documents.service';
 import { AuthUser } from '../auth/auth.types';
 import { WORKFLOW_ENGINE, WorkflowEngine } from '../workflows/workflow.engine';
+import { ScopeService } from '../access/scope.service';
+import { assertIndependentReview } from '../access/sod';
+import { OutboxService } from '../events/outbox.service';
 
 const submissionInclude = {
   submittedBy: { select: { id: true, displayName: true } },
@@ -26,15 +29,19 @@ export class EvidenceService {
     private readonly notifications: NotificationsService,
     @Inject(WORKFLOW_ENGINE) private readonly workflows: WorkflowEngine,
     private readonly documents: DocumentsService,
+    private readonly scope?: ScopeService,
+    private readonly outbox?: OutboxService,
   ) {}
 
   async list(
     organizationId: string,
     query: { page?: string; pageSize?: string; q?: string; status?: string; from?: string; to?: string },
+    user?: AuthUser,
   ) {
     const { page, pageSize, skip, take } = parsePage(query);
+    const scoped = user && this.scope ? this.scope.recordWhere(await this.scope.resolve(user)) : { organizationId };
     const where = {
-      organizationId,
+      ...scoped,
       deletedAt: null,
       ...(query.status ? { status: query.status as EvidenceStatus } : {}),
       ...(query.q ? { title: { contains: query.q, mode: 'insensitive' as const } } : {}),
@@ -64,11 +71,13 @@ export class EvidenceService {
     return pageResult(items, total, page, pageSize);
   }
 
-  async get(organizationId: string, id: string) {
+  async get(organizationId: string, id: string, user?: AuthUser) {
+    const scoped = user && this.scope ? this.scope.recordWhere(await this.scope.resolve(user)) : { organizationId };
     const evidence = await this.prisma.evidence.findFirst({
-      where: { id, organizationId, deletedAt: null },
+      where: { id, deletedAt: null, ...scoped },
       include: {
         owner: true,
+        classification: true,
         controls: { include: { control: { include: { standard: true } } } },
         documents: { include: { document: { include: { versions: { orderBy: { version: 'desc' }, take: 1 } } } } },
         history: { orderBy: { createdAt: 'asc' } },
@@ -79,8 +88,8 @@ export class EvidenceService {
     return this.present(evidence);
   }
 
-  async listSubmissions(organizationId: string, id: string) {
-    await this.requireEvidence(organizationId, id);
+  async listSubmissions(organizationId: string, id: string, user?: AuthUser) {
+    await this.requireEvidence(organizationId, id, user);
     const items = await this.prisma.evidenceSubmission.findMany({
       where: { evidenceId: id, organizationId },
       include: submissionInclude,
@@ -89,8 +98,8 @@ export class EvidenceService {
     return { items, total: items.length };
   }
 
-  async exportReview(organizationId: string, id: string) {
-    const evidence = await this.get(organizationId, id);
+  async exportReview(organizationId: string, id: string, user?: AuthUser) {
+    const evidence = await this.get(organizationId, id, user);
     const submission = evidence.currentSubmission;
     if (!submission) {
       throw new BadRequestException('No submission revision is available for export');
@@ -127,8 +136,9 @@ export class EvidenceService {
     evidenceId: string,
     submissionId: string,
     documentVersionId: string,
+    user?: AuthUser,
   ) {
-    await this.requireEvidence(organizationId, evidenceId);
+    await this.requireEvidence(organizationId, evidenceId, user);
     const pinned = await this.prisma.evidenceSubmissionDocument.findFirst({
       where: {
         documentVersionId,
@@ -158,12 +168,14 @@ export class EvidenceService {
     await requireReferences(body.documentIds ?? [], ids =>
       this.prisma.document.count({ where: { id: { in: ids }, organizationId: user.organizationId, deletedAt: null } }),
     );
+    const unitId = this.scope ? await this.scope.defaultUnitId(user) : user.primaryUnitId ?? null;
     const evidence = await this.prisma.evidence.create({
       data: {
         organizationId: user.organizationId,
         title: body.title,
         description: body.description,
         ownerId: user.id,
+        unitId,
         ...evidenceDates(body),
         controls: body.controlIds?.length
           ? { create: body.controlIds.map((controlId) => ({ controlId })) }
@@ -183,7 +195,7 @@ export class EvidenceService {
       ip,
       after: evidence,
     });
-    return this.get(user.organizationId, evidence.id);
+    return this.get(user.organizationId, evidence.id, user);
   }
 
   async update(
@@ -191,7 +203,7 @@ export class EvidenceService {
     id: string,
     body: { title?: string; description?: string; validFrom?: string; validUntil?: string },
   ) {
-    const current = await this.get(user.organizationId, id);
+    const current = await this.get(user.organizationId, id, user);
     if (current.status !== 'DRAFT' && current.status !== 'REJECTED') {
       throw new BadRequestException('Only draft or rejected evidence can be edited');
     }
@@ -204,11 +216,11 @@ export class EvidenceService {
         status: current.status === 'REJECTED' ? 'DRAFT' : current.status,
       },
     });
-    return this.get(user.organizationId, id);
+    return this.get(user.organizationId, id, user);
   }
 
   async mapControl(user: AuthUser, id: string, controlId: string) {
-    const current = await this.requireEditable(user.organizationId, id);
+    const current = await this.requireEditable(user.organizationId, id, user);
     const control = await this.prisma.control.findFirst({ where: { id: controlId, organizationId: user.organizationId } });
     if (!control) throw new NotFoundException('Control not found');
     await this.prisma.evidenceControl.upsert({
@@ -216,11 +228,11 @@ export class EvidenceService {
       update: {},
       create: { evidenceId: current.id, controlId },
     });
-    return this.get(user.organizationId, id);
+    return this.get(user.organizationId, id, user);
   }
 
   async attachDocument(user: AuthUser, id: string, documentId: string) {
-    const current = await this.requireEditable(user.organizationId, id);
+    const current = await this.requireEditable(user.organizationId, id, user);
     const document = await this.prisma.document.findFirst({
       where: { id: documentId, organizationId: user.organizationId, deletedAt: null },
     });
@@ -230,11 +242,11 @@ export class EvidenceService {
       update: {},
       create: { evidenceId: current.id, documentId },
     });
-    return this.get(user.organizationId, id);
+    return this.get(user.organizationId, id, user);
   }
 
   async submit(user: AuthUser, id: string, ip?: string) {
-    const current = await this.get(user.organizationId, id);
+    const current = await this.get(user.organizationId, id, user);
     const check = canSubmit({
       status: current.status,
       controlCount: current.controls.length,
@@ -251,6 +263,17 @@ export class EvidenceService {
         where: { id },
         data: { currentSubmissionId: submission.id },
       });
+      if (this.outbox) {
+        await this.outbox.enqueue(tx, {
+          organizationId: user.organizationId,
+          aggregateType: 'evidence',
+          aggregateId: id,
+          revision: submission.revision,
+          actorId: user.id,
+          type: 'evidence.submitted',
+          payload: { evidenceId: id, submissionId: submission.id },
+        });
+      }
     });
     await this.workflows.start({
       organizationId: user.organizationId,
@@ -281,15 +304,30 @@ export class EvidenceService {
         href: `/evidence/${id}`,
       });
     }
-    return this.get(user.organizationId, id);
+    return this.get(user.organizationId, id, user);
   }
 
   async approve(user: AuthUser, id: string, comment?: string, ip?: string) {
-    const current = await this.get(user.organizationId, id);
+    const current = await this.get(user.organizationId, id, user);
     if (current.status !== 'UNDER_REVIEW') throw new BadRequestException('Evidence is not under review');
+    await assertIndependentReview(this.prisma, user, {
+      ownerId: current.ownerId,
+      submittedById: current.currentSubmission?.submittedById,
+    });
     await this.prisma.$transaction(async tx => {
       await this.transition(tx, user, id, 'UNDER_REVIEW', 'APPROVED', comment ?? 'Approved', comment);
       await this.recordReview(tx, user, current.currentSubmissionId, 'APPROVED', comment ?? 'Approved');
+      if (this.outbox) {
+        await this.outbox.enqueue(tx, {
+          organizationId: user.organizationId,
+          aggregateType: 'evidence',
+          aggregateId: id,
+          revision: current.currentSubmission?.revision ?? 1,
+          actorId: user.id,
+          type: 'evidence.approved',
+          payload: { evidenceId: id, submissionId: current.currentSubmissionId },
+        });
+      }
     });
     await this.workflows.advance({
       organizationId: user.organizationId,
@@ -314,16 +352,31 @@ export class EvidenceService {
       before: { status: current.status, submissionId: current.currentSubmissionId },
       after: { status: 'APPROVED', submissionId: current.currentSubmissionId },
     });
-    return this.get(user.organizationId, id);
+    return this.get(user.organizationId, id, user);
   }
 
   async reject(user: AuthUser, id: string, comment: string, ip?: string) {
-    const current = await this.get(user.organizationId, id);
+    const current = await this.get(user.organizationId, id, user);
     if (current.status !== 'UNDER_REVIEW') throw new BadRequestException('Evidence is not under review');
     if (!comment?.trim()) throw new BadRequestException('A rejection comment is required');
+    await assertIndependentReview(this.prisma, user, {
+      ownerId: current.ownerId,
+      submittedById: current.currentSubmission?.submittedById,
+    });
     await this.prisma.$transaction(async tx => {
       await this.transition(tx, user, id, 'UNDER_REVIEW', 'REJECTED', comment, comment);
       await this.recordReview(tx, user, current.currentSubmissionId, 'REJECTED', comment);
+      if (this.outbox) {
+        await this.outbox.enqueue(tx, {
+          organizationId: user.organizationId,
+          aggregateType: 'evidence',
+          aggregateId: id,
+          revision: current.currentSubmission?.revision ?? 1,
+          actorId: user.id,
+          type: 'evidence.rejected',
+          payload: { evidenceId: id, submissionId: current.currentSubmissionId },
+        });
+      }
     });
     await this.workflows.advance({
       organizationId: user.organizationId,
@@ -347,12 +400,12 @@ export class EvidenceService {
       ip,
       after: { status: 'REJECTED', comment, submissionId: current.currentSubmissionId },
     });
-    return this.get(user.organizationId, id);
+    return this.get(user.organizationId, id, user);
   }
 
   async reconcile(user: AuthUser, id: string, note: string, ip?: string) {
     if (!note?.trim()) throw new BadRequestException('A reconciliation note is required');
-    const current = await this.get(user.organizationId, id);
+    const current = await this.get(user.organizationId, id, user);
     if (!current.currentSubmission || current.currentSubmission.integrity !== 'UNVERIFIED') {
       throw new BadRequestException('Only an unverified submission can be reconciled');
     }
@@ -373,7 +426,7 @@ export class EvidenceService {
       ip,
       after: { submissionId: current.currentSubmission.id, integrity: 'UNVERIFIED', note: note.trim() },
     });
-    return this.get(user.organizationId, id);
+    return this.get(user.organizationId, id, user);
   }
 
   async expireOverdue(organizationId: string) {
@@ -406,6 +459,7 @@ export class EvidenceService {
     evidence: Prisma.EvidenceGetPayload<{
       include: {
         owner: true;
+        classification: true;
         controls: { include: { control: { include: { standard: true } } } };
         documents: { include: { document: { include: { versions: true } } } };
         history: true;
@@ -434,17 +488,18 @@ export class EvidenceService {
     };
   }
 
-  private async requireEvidence(organizationId: string, id: string) {
+  private async requireEvidence(organizationId: string, id: string, user?: AuthUser) {
+    const scoped = user && this.scope ? this.scope.recordWhere(await this.scope.resolve(user)) : { organizationId };
     const evidence = await this.prisma.evidence.findFirst({
-      where: { id, organizationId, deletedAt: null },
+      where: { id, deletedAt: null, ...scoped },
       select: { id: true, status: true },
     });
     if (!evidence) throw new NotFoundException('Evidence not found');
     return evidence;
   }
 
-  private async requireEditable(organizationId: string, id: string) {
-    const evidence = await this.requireEvidence(organizationId, id);
+  private async requireEditable(organizationId: string, id: string, user?: AuthUser) {
+    const evidence = await this.requireEvidence(organizationId, id, user);
     if (evidence.status !== 'DRAFT' && evidence.status !== 'REJECTED') {
       throw new BadRequestException('Only draft or rejected evidence can be edited');
     }

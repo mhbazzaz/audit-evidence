@@ -58,6 +58,19 @@ const FA_MESSAGES: Record<string, string> = {
   'Evidence ready for review': 'شواهد آماده بررسی است',
   'Evidence approved': 'شواهد تأیید شد',
   'Evidence rejected': 'شواهد رد شد',
+  'Reviewers cannot approve their own submissions': 'بازبین نمی‌تواند ارسال خودش را تأیید کند',
+  'Idempotency key reused with a different body': 'کلید تکرار با بدنه متفاوت دوباره استفاده شد',
+  'Unit not found': 'واحد سازمانی پیدا نشد',
+  'Classification not found': 'طبقه‌بندی پیدا نشد',
+  'Event not found': 'رویداد پیدا نشد',
+  'Unit code and name are required': 'کد و نام واحد الزامی است',
+  'A unit cannot be its own parent': 'واحد نمی‌تواند والد خودش باشد',
+  'A unit cannot move under one of its descendants': 'واحد نمی‌تواند زیرمجموعه خودش قرار گیرد',
+  'A delegation reason is required': 'دلیل تفویض الزامی است',
+  'Delegation dates are invalid': 'تاریخ‌های تفویض معتبر نیست',
+  'A substitute reason is required': 'دلیل جانشین الزامی است',
+  'A substitute must be a different person': 'جانشین باید فرد دیگری باشد',
+  'Substitute dates are invalid': 'تاریخ‌های جانشینی معتبر نیست',
 };
 
 export const FORMULA_EN =

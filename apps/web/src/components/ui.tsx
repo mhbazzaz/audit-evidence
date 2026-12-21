@@ -1,7 +1,8 @@
-import type { ChangeEvent, ReactNode } from 'react';
+import { useState, type ChangeEvent, type ReactNode } from 'react';
 import { useI18n } from '../i18n/I18nProvider';
 import { isPermissionError } from '../lib/access';
 import { statusTone } from '../lib/status';
+import { gregorianToJalaliInput, jalaliInputToGregorian, normalizeDigits } from '../lib/calendar';
 
 export function PageHeader({ title, scope, actions }: { title: string; scope?: string; actions?: ReactNode }) {
   return (
@@ -106,19 +107,57 @@ export function DateInput({
   required?: boolean;
   onChange?: (event: ChangeEvent<HTMLInputElement>) => void;
 }) {
-  const { locale } = useI18n();
+  const { locale, t } = useI18n();
+  const jalali = locale === 'fa';
+  const [jalaliText, setJalaliText] = useState(() => gregorianToJalaliInput(value ?? defaultValue ?? ''));
+  const [gregorian, setGregorian] = useState(value ?? defaultValue ?? '');
+  if (!jalali) {
+    return (
+      <input
+        id={id}
+        name={name}
+        type="date"
+        className="field"
+        lang="en-GB"
+        value={value}
+        defaultValue={defaultValue}
+        required={required}
+        onChange={onChange}
+      />
+    );
+  }
+  const shown = value !== undefined ? gregorianToJalaliInput(value) : jalaliText;
   return (
-    <input
-      id={id}
-      name={name}
-      type="date"
-      className="field"
-      lang={locale === 'fa' ? 'fa-IR' : 'en-GB'}
-      value={value}
-      defaultValue={defaultValue}
-      required={required}
-      onChange={onChange}
-    />
+    <>
+      <input type="hidden" name={name} value={value ?? gregorian} />
+      <input
+        id={id}
+        className="field"
+        lang="fa-IR"
+        inputMode="numeric"
+        placeholder={t('jalaliPlaceholder')}
+        value={shown}
+        required={required}
+        onChange={(event) => {
+          const next = event.target.value;
+          setJalaliText(next);
+          const converted = jalaliInputToGregorian(next);
+          if (!converted) return;
+          setGregorian(converted);
+          onChange?.({
+            ...event,
+            target: { ...event.target, value: converted },
+            currentTarget: { ...event.currentTarget, value: converted },
+          } as ChangeEvent<HTMLInputElement>);
+        }}
+        onBlur={() => {
+          const converted = jalaliInputToGregorian(normalizeDigits(jalaliText));
+          if (!converted) return;
+          setJalaliText(gregorianToJalaliInput(converted));
+          setGregorian(converted);
+        }}
+      />
+    </>
   );
 }
 

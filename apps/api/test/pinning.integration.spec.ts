@@ -50,6 +50,7 @@ describe('F08 replacement against a live API', () => {
       return;
     }
     const admin = await token('admin', 'Admin123!');
+    const reviewer = await token('reviewer', 'Reviewer123!');
     const stamp = Date.now();
     const form = new FormData();
     form.set('title', `Pinning policy ${stamp}`);
@@ -107,7 +108,12 @@ describe('F08 replacement against a live API', () => {
     expect(submission.documents[0].checksum).toBe(originalChecksum);
     expect(afterReplace.body.versionDifference).toBe(true);
 
-    const approved = await apiJson(`/evidence/${evidenceId}/approve`, admin, {
+    const selfApprove = await apiJson(`/evidence/${evidenceId}/approve`, admin, {
+      method: 'POST',
+      body: JSON.stringify({ comment: 'Pinned review' }),
+    });
+    expect(selfApprove.status).toBe(403);
+    const approved = await apiJson(`/evidence/${evidenceId}/approve`, reviewer, {
       method: 'POST',
       body: JSON.stringify({ comment: 'Pinned review' }),
     });

@@ -9,6 +9,7 @@ import { MalwareScanner } from '../malware/malware.scanner';
 import { JobRunner } from '../jobs/job.runner';
 import { AuditLogService } from '../audit-log/audit-log.service';
 import { AuthUser } from '../auth/auth.types';
+import { ScopeService } from '../access/scope.service';
 
 type Upload = { originalname: string; mimetype: string; size: number; buffer: Buffer };
 
@@ -20,12 +21,18 @@ export class DocumentsService {
     private readonly jobs: JobRunner,
     private readonly auditLog: AuditLogService,
     @Inject(STORAGE_PROVIDER) private readonly storage: StorageProvider,
+    private readonly scope?: ScopeService,
   ) {}
 
-  async list(organizationId: string, query: { page?: string; pageSize?: string; q?: string; from?: string; to?: string }) {
+  async list(
+    organizationId: string,
+    query: { page?: string; pageSize?: string; q?: string; from?: string; to?: string },
+    user?: AuthUser,
+  ) {
     const { page, pageSize, skip, take } = parsePage(query);
+    const scoped = user && this.scope ? this.scope.documentWhere(await this.scope.resolve(user)) : { organizationId };
     const where = {
-      organizationId,
+      ...scoped,
       deletedAt: null,
       ...(query.q ? { title: { contains: query.q, mode: 'insensitive' as const } } : {}),
       ...(query.from || query.to
@@ -50,10 +57,11 @@ export class DocumentsService {
     return pageResult(items, total, page, pageSize);
   }
 
-  async get(organizationId: string, id: string) {
+  async get(organizationId: string, id: string, user?: AuthUser) {
+    const scoped = user && this.scope ? this.scope.documentWhere(await this.scope.resolve(user)) : { organizationId };
     const document = await this.prisma.document.findFirst({
-      where: { id, organizationId, deletedAt: null },
-      include: { versions: { orderBy: { version: 'desc' } }, evidence: { include: { evidence: true } } },
+      where: { id, deletedAt: null, ...scoped },
+      include: { versions: { orderBy: { version: 'desc' } }, evidence: { include: { evidence: true } }, classification: true },
     });
     if (!document) throw new NotFoundException('Document not found');
     return document;
@@ -85,12 +93,14 @@ export class DocumentsService {
     await this.storage.put(storageKey, file.buffer, file.mimetype);
     const checksum = createHash('sha256').update(file.buffer).digest('hex');
 
+    const unitId = this.scope ? await this.scope.defaultUnitId(user) : user.primaryUnitId ?? null;
     const document = await this.prisma.document.create({
       data: {
         id: documentId,
         organizationId: user.organizationId,
         title: title?.trim() || file.originalname,
         status: 'UPLOADED',
+        unitId,
         versions: {
           create: {
             version: 1,
@@ -116,7 +126,7 @@ export class DocumentsService {
       ip,
       after: { title: document.title, fileName: file.originalname },
     });
-    return this.get(user.organizationId, document.id);
+    return this.get(user.organizationId, document.id, user);
   }
 
   async addVersion(
@@ -125,7 +135,7 @@ export class DocumentsService {
     file: Upload,
     ip?: string,
   ) {
-    const document = await this.get(user.organizationId, documentId);
+    const document = await this.get(user.organizationId, documentId, user);
     await this.validateFile(file);
     const nextVersion = document.currentVersion + 1;
     const storageKey = `${user.organizationId}/${documentId}/v${nextVersion}/${randomUUID()}/${file.originalname}`;
@@ -162,11 +172,11 @@ export class DocumentsService {
       ip,
       after: { version: nextVersion },
     });
-    return this.get(user.organizationId, documentId);
+    return this.get(user.organizationId, documentId, user);
   }
 
-  async download(organizationId: string, documentId: string, versionNumber?: number) {
-    const document = await this.get(organizationId, documentId);
+  async download(organizationId: string, documentId: string, versionNumber?: number, user?: AuthUser) {
+    const document = await this.get(organizationId, documentId, user);
     if (versionNumber !== undefined && (!Number.isSafeInteger(versionNumber) || versionNumber < 1)) {
       throw new BadRequestException('Invalid version number');
     }

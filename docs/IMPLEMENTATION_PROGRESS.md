@@ -1,6 +1,6 @@
 # Implementation progress
 
-**Environment** — local checkout on 2026-12-21. HEAD `8bc0274` (`main`).  
+**Environment** — local checkout on 2026-12-21. HEAD before remaining M0 was `9bde109` (`main`).  
 **Specification** — [ENTERPRISE_ROADMAP.md](ENTERPRISE_ROADMAP.md).  
 **Baseline commit named by the roadmap** — `2e2c935`.
 
@@ -21,8 +21,6 @@ Allowed states: Planned, In progress, Blocked, Implemented with verification pen
 | API `/health` and `/ready` | Healthy. Database, storage, Elasticsearch, Ollama and workflow reported ready |
 | Compose | postgres, redis, minio, elasticsearch, keycloak, ollama, zeebe up |
 
-The running API process on port 3000 was started before the latest pull. Browser verification after M0.1 uses a rebuilt API.
-
 ### User changes reviewed (`2e2c935`)
 
 The last product commit hardened several MVP paths without delivering the enterprise roadmap:
@@ -42,23 +40,23 @@ These changes improve reliability. They do not pin reviewed document versions.
 
 Modular monolith: NestJS API, React/Vite SPA, PostgreSQL + Prisma + pgvector, Redis/BullMQ, MinIO, Elasticsearch, Keycloak, optional Ollama and Zeebe.
 
-Tenant isolation today is `organizationId` on the authenticated principal. There are no organization units, data scopes, outbox, submission revisions, connectors, risks or vendors.
+Tenant isolation uses `organizationId` from the authenticated principal, then unit membership, delegated scope, ownership and classification clearance. Administrators, reviewers and audit managers are organization-wide. Evidence owners and viewers are unit-scoped.
 
-`EvidenceDocument` is still `{ evidenceId, documentId }`. `GET /evidence/:id` loads the latest `DocumentVersion` (`take: 1`). Submit does not snapshot versions. A replacement uploaded after submit can change what a reviewer sees or downloads.
+Evidence submit pins exact `DocumentVersion` rows. Reviewers cannot approve their own submissions unless a recorded substitute is active. Submit, approve and reject write outbox events. Date-only values accept Gregorian or Jalali input.
 
 ## Gap summary against the roadmap
 
 | Area | State |
 | --- | --- |
 | MVP evidence, documents, audits, findings, RAG, local workflow | Implemented, with the reliability fixes above |
-| Exact document version pinning (F08 M0.1) | Missing |
-| Organization units and data scopes | Missing |
-| Transactional outbox and idempotent commands | Missing |
-| Jalali calendar and bilingual date policy | Partial. Persian locale uses `fa-IR` display. No Jalali input or calendar preference |
+| Exact document version pinning (F08 M0.1) | Verified |
+| Organization units and data scopes | Verified |
+| Transactional outbox and idempotent commands | Verified for evidence review commands |
+| Jalali calendar and bilingual date policy | Verified. Persian input uses Jalali. English uses Gregorian |
 | F01–F07, F09–F15 | Planned |
 | F08 custody ledger, signing, WORM, legal hold | Planned for M5 |
 | OpenAPI examples per route | Partial. Swagger is mounted. Controllers lack DTO classes |
-| Separation of duties on approval | Missing. The same principal can submit and approve if both permissions exist |
+| Separation of duties on approval | Verified |
 
 ## M0 — Baseline, scopes, pinning, events, dates
 
@@ -69,13 +67,13 @@ Tenant isolation today is `organizationId` on the authenticated principal. There
 - [x] **M0.1** F08 replacement test: submit v1, upload v2, approve, review still resolves v1
 - [x] **M0.1** Tenant isolation tests for submissions and downloads
 - [x] **M0.1** Legacy approvals marked unverified when the reviewed version cannot be proven
-- [ ] Organization units, membership, delegated scope, assets, classification
-- [ ] Intersect organization, unit, assignment, clearance and action permissions
-- [ ] Reviewers cannot approve their own submissions
-- [ ] Transactional outbox, event IDs, consumer deduplication, dead letters, replay
-- [ ] Idempotency keys for retriable commands
-- [ ] UTC instants, date-only deadlines, Jalali input/display, Persian digit normalization
-- [ ] Job retry remains reliable after pinning (existing worker tests plus submission survival)
+- [x] Organization units, membership, delegated scope, assets, classification
+- [x] Intersect organization, unit, assignment, clearance and action permissions
+- [x] Reviewers cannot approve their own submissions
+- [x] Transactional outbox, event IDs, consumer deduplication, dead letters, replay
+- [x] Idempotency keys for retriable commands
+- [x] UTC instants, date-only deadlines, Jalali input/display, Persian digit normalization
+- [x] Job retry remains reliable after pinning (existing worker tests plus submission survival)
 
 **M0 exit** — A review survives document replacement and a job retry. Tenant isolation tests pass.
 
@@ -220,16 +218,17 @@ Tenant isolation today is `organizationId` on the authenticated principal. There
 
 ## Known defects found during baseline
 
-1. Evidence review follows the mutable document’s latest version.
+1. Evidence review follows the mutable document’s latest version. Fixed in M0.1.
 2. `attachDocument` and `mapControl` do not require Draft status.
-3. Control-scoped RAG retrieves any chunk of a linked document, including versions created after approval.
-4. Playwright critical flow failed on the standards table after create/filter. Reproduction: sign in as admin, add a standard, filter by `INT-{stamp}`, expect the name cell. Observed: unfiltered page 1 of 3, 28 records.
-5. Approve does not enforce separation of duties.
-6. Camunda adapter still writes local state first. Documented in earlier architecture notes. Out of M0.1 scope.
+3. Control-scoped RAG retrieves any chunk of a linked document, including versions created after approval. Citations now filter to pinned version IDs.
+4. Playwright critical flow failed on the standards table after create/filter. Fixed during M0.1.
+5. Approve does not enforce separation of duties. Fixed in remaining M0.
+6. Camunda adapter still writes local state first. Documented in earlier architecture notes.
 
 ## Handoff
 
 | Work item | State | Implementation and migrations | Tests and observed results | Remaining gaps and next task |
 | --- | --- | --- | --- | --- |
 | Baseline | Verified | Inspected `2e2c935` and `8bc0274` | lint, typecheck, build, unit tests passed on 2026-12-21. Initial e2e critical flow failed on the standards table | Repair the standards assertion while delivering M0.1 |
-| M0.1 | Verified | Migration `20261221190000_evidence_submission_pinning`. Submit pins ready versions. Review UI, export, download, RAG citations and legacy unverified banner. | 2026-12-21 local stack: lint, typecheck, build, 35 API tests, 5 web tests, 2 e2e tests passed. Live F08: submit v1, upload v2, approve, export and download still resolve v1. Fresh and populated Postgres migrations applied. English and Persian evidence pages checked in the browser. Unauthenticated download 401. Unknown evidence 404. | Next: organization units and data scopes. Separation of duties, outbox and Jalali dates remain in M0. Custody signing remains M5. |
+| M0.1 | Verified | Migration `20261221190000_evidence_submission_pinning`. Submit pins ready versions. Review UI, export, download, RAG citations and legacy unverified banner. | 2026-12-21 local stack: lint, typecheck, build, 35 API tests, 5 web tests, 2 e2e tests passed. Live F08: submit v1, upload v2, approve, export and download still resolve v1. Fresh and populated Postgres migrations applied. English and Persian evidence pages checked in the browser. Unauthenticated download 401. Unknown evidence 404. | Remaining M0 delivered next. |
+| M0 remaining | Verified | Migration `20261221220000_m0_scopes_sod_outbox`. Units, membership, delegated scope, assets, classification, SoD substitutes, outbox, idempotency, Jalali dates. | 2026-12-21 local: lint, typecheck, build, 40 API tests including live F08 with reviewer approval and admin self-approve 403, 6 web tests, 2 e2e tests. Fresh DB with pgvector and populated DB migrated. English organization page and Persian Jalali dates checked in the browser. | Next: M1 F05 request portal. |

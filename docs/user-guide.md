@@ -9,7 +9,7 @@ The desk is a browser app at http://localhost:5173. Sign in with a Demo Bank use
 | Evidence Owner | Upload documents, create evidence, map controls, attach files, submit |
 | Reviewer | Open submitted evidence, approve or reject |
 | Audit Manager | Create audits, request evidence, raise findings, track remediation, open reports |
-| Administrator | Everything above, plus users, roles, audit log, and search reindex |
+| Administrator | Everything above, plus users, roles, organization units, audit log, outbox replay, and search reindex |
 
 If a role cannot open Reports or Administration, those menu items are absent. Opening the URL directly returns the user to an allowed page.
 
@@ -30,11 +30,11 @@ Wait until processing finishes before you rely on search or the assistant for th
 3. Attach at least one document.
 4. Submit. The record moves to Under review and pins the current ready version of each attached file.
 5. A reviewer sees the reviewed versions separately from the latest files. If someone uploads a replacement, the review still uses the submitted version. Download the reviewed file from the evidence page.
-6. A reviewer approves, or rejects with a comment. Export review set writes the pinned checksums.
+6. A reviewer who did not own or submit the item approves, or rejects with a comment. The owner or submitter sees a separation-of-duties notice. Export review set writes the pinned checksums.
 7. After rejection, the owner edits the record. That returns it to Draft for repair and resubmit. The earlier submission stays in history.
 8. Records approved before version pinning show an unverified banner. Reconciliation records a note. It does not rewrite the original decision.
 
-Lists filter by title, status, and valid-until dates. Date filters show today and apply only after you change a date. Clear filters restores the full list. Lists show 10 rows per page.
+Lists filter by title, status, and valid-until dates. Date filters show today and apply only after you change a date. Clear filters restores the full list. Lists show 10 rows per page. English dates use the Gregorian calendar. Persian dates use Jalali input such as `1405/01/01` and accept Persian digits.
 
 ## Audits, findings, and remediation
 
@@ -54,8 +54,8 @@ Ask a question, optionally scoped to a control. The answer must cite retrieved c
 
 ## Administration
 
-Administrators assign application roles, read the audit log, and reindex search. Creating the Keycloak account is a separate step. See [keycloak.md](keycloak.md).
+Administrators assign application roles, maintain organization units and assets, read the audit log, replay outbox events, and reindex search. Creating the Keycloak account is a separate step. See [keycloak.md](keycloak.md).
 
 ## Language and layout
 
-English is the default. فارسی uses Vazirmatn and right-to-left layout. Dates in the interface follow the selected language. Stored record titles stay as entered.
+English is the default. فارسی uses Vazirmatn and right-to-left layout. English dates are Gregorian. Persian dates are Jalali. Stored record titles stay as entered.

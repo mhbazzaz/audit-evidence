@@ -2,6 +2,7 @@ import { Injectable, Logger, OnModuleInit, OnModuleDestroy } from '@nestjs/commo
 import { Queue, Worker } from 'bullmq';
 import IORedis from 'ioredis';
 import { ProcessingService } from '../documents/processing.service';
+import { OutboxService } from '../events/outbox.service';
 
 @Injectable()
 export class JobRunner implements OnModuleInit, OnModuleDestroy {
@@ -10,9 +11,13 @@ export class JobRunner implements OnModuleInit, OnModuleDestroy {
   private queue?: Queue;
   private worker?: Worker;
 
-  constructor(private readonly processing: ProcessingService) {}
+  constructor(
+    private readonly processing: ProcessingService,
+    private readonly outbox: OutboxService,
+  ) {}
 
   async onModuleInit() {
+    this.outbox.start();
     const url = process.env.REDIS_URL ?? 'redis://localhost:6379';
     try {
       const connection = new IORedis(url, { maxRetriesPerRequest: null, lazyConnect: true });
@@ -47,6 +52,7 @@ export class JobRunner implements OnModuleInit, OnModuleDestroy {
   }
 
   async onModuleDestroy() {
+    this.outbox.stop();
     try {
       await this.worker?.close();
       await this.queue?.close();

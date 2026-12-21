@@ -30,6 +30,14 @@ export function AdminPage() {
     queryKey: ['dashboard'],
     queryFn: () => api<{ activityByDay: Array<{ date: string; count: number }> }>('/compliance/dashboard'),
   });
+  const outbox = useQuery({
+    queryKey: ['admin-outbox'],
+    queryFn: () => api<Array<{ id: string; type: string; publishedAt: string | null; deadLetteredAt: string | null; createdAt: string }>>('/admin/outbox'),
+  });
+  const replay = useMutation({
+    mutationFn: (id: string) => api(`/admin/outbox/${id}/replay`, { method: 'POST' }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ['admin-outbox'] }),
+  });
   const reindex = useMutation({
     mutationFn: () => api<{ indexed?: number } | unknown>('/admin/reindex', { method: 'POST' }),
     onSuccess: () => setMessage(t('reindexStarted')),
@@ -107,6 +115,23 @@ export function AdminPage() {
           </Table>
           <Pagination page={logs.data.page} pageCount={logs.data.pageCount} total={logs.data.total} onPage={setPage} />
         </>
+      ) : null}
+      <h3 className="section-title mt-6">{t('outbox')}</h3>
+      {outbox.data ? (
+        <Table headers={[t('when'), t('action'), t('resource'), t('replay')]}>
+          {outbox.data.map((item) => (
+            <tr key={item.id} className="border-b border-[var(--rule)]">
+              <td className="tabular">{formatDateTime(item.createdAt)}</td>
+              <td>{item.type}</td>
+              <td>{item.deadLetteredAt ? t('deadLetters') : item.publishedAt ? t('READY') : t('PROCESSING')}</td>
+              <td>
+                <button className="btn" type="button" onClick={() => replay.mutate(item.id)}>
+                  {t('replay')}
+                </button>
+              </td>
+            </tr>
+          ))}
+        </Table>
       ) : null}
     </div>
   );

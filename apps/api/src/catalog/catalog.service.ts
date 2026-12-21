@@ -19,6 +19,8 @@ export class CatalogService {
       include: {
         organization: true,
         roles: { include: { role: true } },
+        memberships: { include: { unit: true } },
+        primaryUnit: true,
       },
     });
     if (!record) return record;

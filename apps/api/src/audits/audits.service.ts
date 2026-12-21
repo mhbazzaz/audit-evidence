@@ -4,9 +4,11 @@ import { AuditStatus, FindingSeverity, FindingStatus, RemediationStatus, Request
 import { PrismaService } from '../common/prisma.service';
 import { parsePage, pageResult } from '../common/pagination';
 import { endOfLocalDay, startOfLocalDay } from '../common/dates';
+import { parseBusinessDate } from '../domain/calendar';
 import { AuditLogService } from '../audit-log/audit-log.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { AuthUser } from '../auth/auth.types';
+import { ScopeService } from '../access/scope.service';
 
 @Injectable()
 export class AuditsService {
@@ -14,12 +16,18 @@ export class AuditsService {
     private readonly prisma: PrismaService,
     private readonly auditLog: AuditLogService,
     private readonly notifications: NotificationsService,
+    private readonly scope?: ScopeService,
   ) {}
 
-  async list(organizationId: string, query: { page?: string; pageSize?: string; q?: string; from?: string; to?: string; status?: string }) {
+  async list(
+    organizationId: string,
+    query: { page?: string; pageSize?: string; q?: string; from?: string; to?: string; status?: string },
+    user?: AuthUser,
+  ) {
     const { page, pageSize, skip, take } = parsePage(query);
+    const scoped = user && this.scope ? this.scope.auditWhere(await this.scope.resolve(user)) : { organizationId };
     const where = {
-      organizationId,
+      ...scoped,
       ...(query.q ? { name: { contains: query.q, mode: 'insensitive' as const } } : {}),
       ...(query.status ? { status: query.status as AuditStatus } : {}),
       ...(query.from ? { startsOn: { gte: startOfLocalDay(query.from) } } : {}),
@@ -38,9 +46,10 @@ export class AuditsService {
     return pageResult(items, total, page, pageSize);
   }
 
-  async get(organizationId: string, id: string) {
+  async get(organizationId: string, id: string, user?: AuthUser) {
+    const scoped = user && this.scope ? this.scope.auditWhere(await this.scope.resolve(user)) : { organizationId };
     const audit = await this.prisma.audit.findFirst({
-      where: { id, organizationId },
+      where: { id, ...scoped },
       include: {
         owner: true,
         standards: { include: { standard: true } },
@@ -71,14 +80,16 @@ export class AuditsService {
     await requireReferences(body.controlIds ?? [], ids =>
       this.prisma.control.count({ where: { id: { in: ids }, organizationId: user.organizationId } }),
     );
+    const unitId = this.scope ? await this.scope.defaultUnitId(user) : user.primaryUnitId ?? null;
     const audit = await this.prisma.audit.create({
       data: {
         organizationId: user.organizationId,
         name: body.name,
         scope: body.scope,
         ownerId: user.id,
-        startsOn: new Date(body.startsOn),
-        endsOn: new Date(body.endsOn),
+        unitId,
+        startsOn: startOfLocalDay(parseBusinessDate(body.startsOn.slice(0, 10))),
+        endsOn: startOfLocalDay(parseBusinessDate(body.endsOn.slice(0, 10))),
         standards: body.standardIds?.length
           ? { create: body.standardIds.map((standardId) => ({ standardId })) }
           : undefined,
@@ -96,13 +107,13 @@ export class AuditsService {
       ip,
       after: audit,
     });
-    return this.get(user.organizationId, audit.id);
+    return this.get(user.organizationId, audit.id, user);
   }
 
   async updateStatus(user: AuthUser, id: string, status: AuditStatus) {
-    await this.get(user.organizationId, id);
+    await this.get(user.organizationId, id, user);
     await this.prisma.audit.update({ where: { id }, data: { status } });
-    return this.get(user.organizationId, id);
+    return this.get(user.organizationId, id, user);
   }
 
   async createRequest(
@@ -110,7 +121,7 @@ export class AuditsService {
     auditId: string,
     body: { controlId: string; evidenceNeeded: string; ownerId: string; dueDate: string },
   ) {
-    await this.get(user.organizationId, auditId);
+    await this.get(user.organizationId, auditId, user);
     await requireReferences([body.ownerId], ids =>
       this.prisma.user.count({ where: { id: { in: ids }, organizationId: user.organizationId } }),
     );
@@ -124,7 +135,7 @@ export class AuditsService {
         controlId: body.controlId,
         evidenceNeeded: body.evidenceNeeded,
         ownerId: body.ownerId,
-        dueDate: new Date(body.dueDate),
+        dueDate: startOfLocalDay(parseBusinessDate(body.dueDate.slice(0, 10))),
       },
     });
     await this.notifications.notify({
@@ -168,7 +179,7 @@ export class AuditsService {
       evidenceId?: string;
     },
   ) {
-    await this.get(user.organizationId, auditId);
+    const audit = await this.get(user.organizationId, auditId, user);
     await requireReferences([body.ownerId], ids =>
       this.prisma.user.count({ where: { id: { in: ids }, organizationId: user.organizationId } }),
     );
@@ -182,21 +193,27 @@ export class AuditsService {
       data: {
         organizationId: user.organizationId,
         auditId,
+        unitId: audit.unitId,
         severity: body.severity,
         description: body.description,
         recommendation: body.recommendation,
         ownerId: body.ownerId,
-        dueDate: new Date(body.dueDate),
+        dueDate: startOfLocalDay(parseBusinessDate(body.dueDate.slice(0, 10))),
         controlId: body.controlId,
         evidenceId: body.evidenceId,
       },
     });
   }
 
-  async listFindings(organizationId: string, query: { page?: string; pageSize?: string; status?: string; from?: string; to?: string }) {
+  async listFindings(
+    organizationId: string,
+    query: { page?: string; pageSize?: string; status?: string; from?: string; to?: string },
+    user?: AuthUser,
+  ) {
     const { page, pageSize, skip, take } = parsePage(query);
+    const scoped = user && this.scope ? this.scope.findingWhere(await this.scope.resolve(user)) : { organizationId };
     const where = {
-      organizationId,
+      ...scoped,
       ...(query.status ? { status: query.status as FindingStatus } : {}),
       ...(query.from || query.to
         ? {
@@ -220,9 +237,10 @@ export class AuditsService {
     return pageResult(items, total, page, pageSize);
   }
 
-  async getFinding(organizationId: string, id: string) {
+  async getFinding(organizationId: string, id: string, user?: AuthUser) {
+    const scoped = user && this.scope ? this.scope.findingWhere(await this.scope.resolve(user)) : { organizationId };
     const finding = await this.prisma.finding.findFirst({
-      where: { id, organizationId },
+      where: { id, ...scoped },
       include: {
         audit: true,
         owner: true,
@@ -240,7 +258,7 @@ export class AuditsService {
     findingId: string,
     body: { action: string; ownerId: string; dueDate: string },
   ) {
-    await this.getFinding(user.organizationId, findingId);
+    await this.getFinding(user.organizationId, findingId, user);
     await requireReferences([body.ownerId], ids =>
       this.prisma.user.count({ where: { id: { in: ids }, organizationId: user.organizationId } }),
     );
@@ -249,7 +267,7 @@ export class AuditsService {
         findingId,
         action: body.action,
         ownerId: body.ownerId,
-        dueDate: new Date(body.dueDate),
+        dueDate: startOfLocalDay(parseBusinessDate(body.dueDate.slice(0, 10))),
       },
     });
     await this.prisma.finding.update({

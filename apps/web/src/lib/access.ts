@@ -21,7 +21,7 @@ export type Me = {
   id: string;
   displayName: string;
   email: string;
-  organization: { name: string };
+  organization: { name: string; timezone?: string; calendarPolicy?: string };
   permissions: string[];
 };
 
@@ -37,6 +37,7 @@ export const PAGE_PERMISSION: Record<string, PermissionCode> = {
   '/assistant': 'ai.use',
   '/reports': 'report.generate',
   '/admin': 'admin.manage',
+  '/organization': 'admin.manage',
   '/search': 'search.read',
 };
 

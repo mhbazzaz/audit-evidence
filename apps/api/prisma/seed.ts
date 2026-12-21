@@ -421,6 +421,63 @@ async function main() {
       hours: 72,
     },
   });
+  const privilegedDoc = await upsertDocument(
+    'Privileged access review Q4 2026',
+    'Demo Bank privileged access review for Q4 2026. All administrator accounts were recertified by Technology Operations. Control CC-PRIV-01 is evidenced by this review.',
+    'privileged-access-q4-2026.txt',
+  );
+  const privilegedEvidence = await upsertEvidence(
+    'Q4 2026 privileged access review',
+    'APPROVED',
+    'CTL-ISMS-01',
+    privilegedDoc.id,
+    new Date('2027-03-31'),
+  );
+  await pinSeedSubmission(privilegedEvidence.id, 'APPROVED');
+  const common = await prisma.commonControl.upsert({
+    where: { organizationId_code: { organizationId: organization.id, code: 'CC-PRIV-01' } },
+    update: { title: 'Privileged access review' },
+    create: {
+      organizationId: organization.id,
+      code: 'CC-PRIV-01',
+      title: 'Privileged access review',
+      description: 'Quarterly recertification of administrator accounts.',
+    },
+  });
+  await prisma.commonControlEvidence.upsert({
+    where: { commonControlId_evidenceId: { commonControlId: common.id, evidenceId: privilegedEvidence.id } },
+    update: {},
+    create: { commonControlId: common.id, evidenceId: privilegedEvidence.id },
+  });
+  for (const target of [
+    { controlId: controlIds['CTL-VULN-02'], rationale: 'Privileged review supports vulnerability administration on ISO 27001.' },
+    { controlId: controlIds['CTL-BCM-04'], rationale: 'Privileged review supports continuity administration on ISO 22301.' },
+  ]) {
+    const existing = await prisma.frameworkMapping.findFirst({
+      where: { organizationId: organization.id, commonControlId: common.id, targetControlId: target.controlId, revision: 1 },
+    });
+    if (!existing) {
+      const control = await prisma.control.findFirstOrThrow({ where: { id: target.controlId } });
+      await prisma.frameworkMapping.create({
+        data: {
+          organizationId: organization.id,
+          commonControlId: common.id,
+          targetStandardId: control.standardId,
+          targetControlId: control.id,
+          strength: 'FULL',
+          status: 'APPROVED',
+          applicability: 'APPLICABLE',
+          rationale: target.rationale,
+          confidence: 80,
+          origin: 'SEED',
+          reviewerId: userIds.Reviewer,
+          reviewedAt: new Date(),
+          revision: 1,
+        },
+      });
+    }
+  }
+
   await prisma.qualityRubric.upsert({
     where: { organizationId_name_revision: { organizationId: organization.id, name: 'Default evidence quality', revision: 1 } },
     update: { active: true },

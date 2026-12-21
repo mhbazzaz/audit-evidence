@@ -54,7 +54,8 @@ Evidence submit pins exact `DocumentVersion` rows. Reviewers cannot approve thei
 | Transactional outbox and idempotent commands | Verified for evidence review commands |
 | Jalali calendar and bilingual date policy | Verified. Persian input uses Jalali. English uses Gregorian |
 | F05 request portal, F11 SLA, F02 deterministic assessments, F09 persona reports | Implemented. PDF and Word exports remain |
-| F01, F03, F04, F06, F07, F10, F12–F15 | Planned |
+| F03 common controls and mappings | Verified |
+| F01, F04, F06, F07, F10, F12–F15 | Planned |
 | F08 custody ledger, signing, WORM, legal hold | Planned for M5 |
 | OpenAPI examples per route | Partial. Swagger is mounted. Controllers lack DTO classes |
 | Separation of duties on approval | Verified |
@@ -89,7 +90,7 @@ Evidence submit pins exact `DocumentVersion` rows. Reviewers cannot approve thei
 
 ## M2 — Common controls and framework mapping
 
-- [ ] F03 Common controls, framework revisions, applicability and evidence reuse
+- [x] F03 Common controls, framework revisions, applicability and evidence reuse
 
 **M2 exit** — One reviewed item supports two frameworks with independent applicability.
 
@@ -142,11 +143,11 @@ Evidence submit pins exact `DocumentVersion` rows. Reviewers cannot approve thei
 - [x] Reviewer override with reason
 - [ ] Optional local AI suggestions in M5
 
-### F03 · Common controls and multi-framework mapping · Planned
+### F03 · Common controls and multi-framework mapping · Verified
 
-- [ ] Organization-owned common controls and revisioned mappings
-- [ ] Applicability, partial mappings, framework import
-- [ ] Mapping matrix, reuse view, revision impact report
+- [x] Organization-owned common controls and revisioned mappings
+- [x] Applicability, partial mappings, framework import
+- [x] Mapping matrix, reuse view, revision impact report
 
 ### F04 · Continuous control monitoring · Planned
 
@@ -235,3 +236,4 @@ Evidence submit pins exact `DocumentVersion` rows. Reviewers cannot approve thei
 | M0.1 | Verified | Migration `20261221190000_evidence_submission_pinning`. Submit pins ready versions. Review UI, export, download, RAG citations and legacy unverified banner. | 2026-12-21 local stack: lint, typecheck, build, 35 API tests, 5 web tests, 2 e2e tests passed. Live F08: submit v1, upload v2, approve, export and download still resolve v1. Fresh and populated Postgres migrations applied. English and Persian evidence pages checked in the browser. Unauthenticated download 401. Unknown evidence 404. | Remaining M0 delivered next. |
 | M0 remaining | Verified | Migration `20261221220000_m0_scopes_sod_outbox`. Units, membership, delegated scope, assets, classification, SoD substitutes, outbox, idempotency, Jalali dates. | 2026-12-21 local: lint, typecheck, build, 40 API tests including live F08 with reviewer approval and admin self-approve 403, 6 web tests, 2 e2e tests. Fresh DB with pgvector and populated DB migrated. English organization page and Persian Jalali dates checked in the browser. | Next: M1 F05 request portal. |
 | M1 | Implemented with verification pending | Migration `20261221233000_m1_requests_sla_assessments`. Request portal, SLA tick, deterministic assessments, persona reports and CSV snapshots. | 2026-12-21 local: lint, typecheck, build, 44 API tests, 6 web tests, 2 e2e. Live: reviewer 404 on restricted request, return then second revision, accept, assessment mean 83. Fresh and populated migrations applied. English and Persian request pages checked. | PDF/Word report export remains. Next: M2 common controls. |
+| M2 | Verified | Migration `20261222001000_m2_common_controls_mappings`. Common controls, revisioned mappings, applicability, synthetic framework import, matrix, reuse and impact. | 2026-12-21 local: lint, typecheck, build, 48 API tests, 6 web tests. Live: one privileged review covered ISO 27001 and ISO 22301 targets; retiring one mapping changed only that target; a partial mapping left the gap open; importing NIST CSF twice reused one revision. Fresh and populated migrations applied. English and Persian mapping pages checked. | Next: M3 collectors and monitoring. |

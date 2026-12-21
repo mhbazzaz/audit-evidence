@@ -34,6 +34,9 @@ import { RequestsService } from '../requests/requests.service';
 import { SlaService } from '../sla/sla.service';
 import { AssessmentsService } from '../assessments/assessments.service';
 import { ReportsService } from '../reports/reports.service';
+import { MappingsService } from '../mappings/mappings.service';
+import { ApplicabilityDecision, MappingStrength } from '@prisma/client';
+import type { FrameworkFixture } from '../domain/framework-fixtures';
 import { AuditStatus, FindingSeverity, RemediationStatus, RequestStatus } from '@prisma/client';
 import { parsePage, pageResult } from '../common/pagination';
 import { localeFromRequest, type Locale } from '../common/locale';
@@ -59,6 +62,7 @@ export class ApiController {
     private readonly sla: SlaService,
     private readonly assessments: AssessmentsService,
     private readonly reports: ReportsService,
+    private readonly mappings: MappingsService,
   ) {}
 
   @Get('auth/me')
@@ -732,5 +736,164 @@ export class ApiController {
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.attachment('readiness-report.csv');
     res.send(csv);
+  }
+
+  @Get('common-controls')
+  @RequirePermissions('control.read')
+  commonControls(@CurrentUser() user: AuthUser, @Query() query: { page?: string; pageSize?: string; q?: string }) {
+    return this.mappings.listCommonControls(user.organizationId, query);
+  }
+
+  @Post('common-controls')
+  @RequirePermissions('control.manage')
+  createCommonControl(@CurrentUser() user: AuthUser, @Body() body: { code: string; title: string; description?: string }) {
+    return this.mappings.createCommonControl(user, body);
+  }
+
+  @Get('common-controls/:id')
+  @RequirePermissions('control.read')
+  commonControl(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.mappings.getCommonControl(user.organizationId, id);
+  }
+
+  @Post('common-controls/:id/evidence')
+  @RequirePermissions('control.manage')
+  attachCommonEvidence(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() body: { evidenceId: string }) {
+    return this.mappings.attachEvidence(user, id, body.evidenceId);
+  }
+
+  @Get('framework-mappings')
+  @RequirePermissions('control.read')
+  mappingMatrix(
+    @CurrentUser() user: AuthUser,
+    @Query() query: { page?: string; pageSize?: string; standardId?: string },
+  ) {
+    return this.mappings.matrix(user.organizationId, query);
+  }
+
+  @Post('framework-mappings')
+  @RequirePermissions('control.manage')
+  createMapping(
+    @CurrentUser() user: AuthUser,
+    @Body()
+    body: {
+      commonControlId: string;
+      targetControlId: string;
+      strength: MappingStrength;
+      applicability?: ApplicabilityDecision;
+      rationale: string;
+      confidence?: number;
+      origin?: string;
+      inferredFromMappingId?: string;
+      validFrom?: string;
+      validUntil?: string;
+    },
+  ) {
+    return this.mappings.createMapping(user, body);
+  }
+
+  @Post('framework-mappings/:id/approve')
+  @RequirePermissions('control.manage')
+  approveMapping(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.mappings.approveMapping(user, id);
+  }
+
+  @Post('framework-mappings/:id/retire')
+  @RequirePermissions('control.manage')
+  retireMapping(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.mappings.retireMapping(user, id);
+  }
+
+  @Get('framework-mappings/reuse')
+  @RequirePermissions('control.read')
+  reuse(@CurrentUser() user: AuthUser) {
+    return this.mappings.reuse(user.organizationId);
+  }
+
+  @Get('framework-mappings/coverage')
+  @RequirePermissions('control.read')
+  mappedCoverage(
+    @CurrentUser() user: AuthUser,
+    @Query() query: { standardId?: string },
+    @Req() req: Request & { locale?: Locale },
+  ) {
+    return this.mappings.coverage(user.organizationId, query.standardId, localeFromRequest(req));
+  }
+
+  @Get('framework-mappings/impact')
+  @RequirePermissions('control.read')
+  mappingImpact(
+    @CurrentUser() user: AuthUser,
+    @Query() query: { code: string; fromVersion: string; toVersion: string },
+  ) {
+    return this.mappings.impact(user.organizationId, query.code, query.fromVersion, query.toVersion);
+  }
+
+  @Post('applicability')
+  @RequirePermissions('control.manage')
+  applicability(
+    @CurrentUser() user: AuthUser,
+    @Body()
+    body: {
+      standardId: string;
+      controlId?: string;
+      decision: ApplicabilityDecision;
+      rationale: string;
+      validFrom?: string;
+      validUntil?: string;
+    },
+  ) {
+    return this.mappings.recordApplicability(user, body);
+  }
+
+  @Get('framework-imports/fixtures')
+  @RequirePermissions('control.read')
+  fixtures() {
+    return this.mappings.fixtures();
+  }
+
+  @Get('framework-imports')
+  @RequirePermissions('control.read')
+  imports(@CurrentUser() user: AuthUser, @Query() query: { page?: string; pageSize?: string }) {
+    return this.mappings.listImports(user.organizationId, query);
+  }
+
+  @Post('framework-imports/preview')
+  @RequirePermissions('control.manage')
+  previewImport(
+    @CurrentUser() user: AuthUser,
+    @Body() body: { fixtureCode?: string; fixtureVersion?: string; payload?: FrameworkFixture },
+  ) {
+    return this.mappings.previewImport(user, body);
+  }
+
+  @Get('framework-imports/:id/diff')
+  @RequirePermissions('control.read')
+  importDiff(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.mappings.diffImport(user.organizationId, id);
+  }
+
+  @Post('framework-imports/:id/validate')
+  @RequirePermissions('control.manage')
+  validateImport(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.mappings.validateImport(user, id);
+  }
+
+  @Post('framework-imports/:id/approve')
+  @RequirePermissions('control.manage')
+  approveImport(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.mappings.approveImport(user, id);
+  }
+
+  @Post('framework-imports/:id/activate')
+  @RequirePermissions('control.manage')
+  activateImport(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.mappings.activateImport(user, id);
+  }
+
+  @Post('framework-imports/:id/retire')
+  @RequirePermissions('control.manage')
+  retireImport(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.mappings.retireImport(user, id);
   }
 }

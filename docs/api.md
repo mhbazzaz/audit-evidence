@@ -149,3 +149,27 @@ Date-only filters and deadlines accept Gregorian `YYYY-MM-DD` or Jalali `YYYY-MM
 | GET | `/reports/snapshots/:id/export` | `report.generate` |
 
 Restricted requests return 404 to anyone except the owner and audit managers. Overdue is derived from the due date and is independent of lifecycle status. Accepting a response does not approve the underlying evidence.
+
+## Common controls and framework mappings
+
+| Method | Path | Permission |
+|---|---|---|
+| GET | `/common-controls` | `control.read` |
+| POST | `/common-controls` | `control.manage` |
+| GET | `/common-controls/:id` | `control.read` |
+| POST | `/common-controls/:id/evidence` | `control.manage` |
+| GET | `/framework-mappings` | `control.read` |
+| POST | `/framework-mappings` | `control.manage` |
+| POST | `/framework-mappings/:id/approve` | `control.manage` |
+| POST | `/framework-mappings/:id/retire` | `control.manage` |
+| GET | `/framework-mappings/coverage` | `control.read` |
+| GET | `/framework-mappings/reuse` | `control.read` |
+| GET | `/framework-mappings/impact` | `control.read` |
+| POST | `/applicability` | `control.manage` |
+| GET | `/framework-imports/fixtures` | `control.read` |
+| POST | `/framework-imports/preview` | `control.manage` |
+| POST | `/framework-imports/:id/validate` | `control.manage` |
+| POST | `/framework-imports/:id/approve` | `control.manage` |
+| POST | `/framework-imports/:id/activate` | `control.manage` |
+
+Only an approved full applicable mapping can inherit coverage. A partial mapping leaves the gap open. Retiring one mapping changes only that target. Framework fixtures are synthetic and do not include licensed official text. Importing the same fixture twice returns the existing revision.

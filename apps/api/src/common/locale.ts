@@ -88,6 +88,23 @@ const FA_MESSAGES: Record<string, string> = {
   'Request due soon': 'موعد درخواست نزدیک است',
   'Extension not found': 'تمدید پیدا نشد',
   'Policy name and hours are required': 'نام سیاست و ساعت الزامی است',
+  'Common control not found': 'کنترل مشترک پیدا نشد',
+  'Common control code and title are required': 'کد و عنوان کنترل مشترک الزامی است',
+  'A common control with this code already exists': 'کنترل مشترکی با این کد از قبل وجود دارد',
+  'A mapping rationale is required': 'دلیل نگاشت الزامی است',
+  'Mapping strength is invalid': 'قدرت نگاشت معتبر نیست',
+  'Source mapping not found': 'نگاشت مبدأ پیدا نشد',
+  'Circular mapping inference is not allowed': 'استنتاج حلقوی نگاشت مجاز نیست',
+  'Mapping not found': 'نگاشت پیدا نشد',
+  'Only a draft mapping can be approved': 'فقط نگاشت پیش‌نویس قابل تأیید است',
+  'An applicability rationale is required': 'دلیل قابلیت اعمال الزامی است',
+  'A framework fixture or payload is required': 'چارچوب نمونه یا محتوا الزامی است',
+  'Framework import not found': 'ورود چارچوب پیدا نشد',
+  'Import is not ready for approval': 'ورود برای تأیید آماده نیست',
+  'Import must be approved before activation': 'ورود باید پیش از فعال‌سازی تأیید شود',
+  'Framework import requires code, version, name and provenance': 'ورود چارچوب به کد، نسخه، نام و منشأ نیاز دارد',
+  'Framework import requires at least one requirement': 'ورود چارچوب حداقل به یک الزام نیاز دارد',
+  'Framework provenance must identify authorized or synthetic source material': 'منشأ چارچوب باید منبع مجاز یا مصنوعی را مشخص کند',
 };
 
 export const FORMULA_EN =

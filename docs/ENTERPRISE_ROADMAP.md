@@ -286,5 +286,6 @@ Append one short entry per completed or partial work item below. Preserve earlie
 | M0.1 | Verified | Migration `20261221190000_evidence_submission_pinning` pins ready document versions on submit | 2026-12-21 local: F08 replacement, tenant 404, EN/FA review UI | Next M0 item: organization and data scopes |
 | M0 remaining | Verified | Migration `20261221220000_m0_scopes_sod_outbox` adds units, scopes, substitutes, outbox and idempotency | 2026-12-21 local: SoD 403, Jalali Nowruz, EN/FA organization page, e2e reviewer approval | Next: M1 request portal, deadlines, assessments and dashboards |
 | M1 | Implemented with verification pending | Migration `20261221233000_m1_requests_sla_assessments` | 2026-12-21 local: request return/resubmit, assessment 83, EN/FA request UI | PDF/Word exports remain. Next: M2 |
+| M2 | Verified | Migration `20261222001000_m2_common_controls_mappings` | 2026-12-21 local: inherited coverage, partial gap, import idempotency, EN/FA mapping UI | Next: M3 |
 
 Allowed states are Planned, In progress, Blocked, Implemented with verification pending and Verified. Identify the exact environment and date for each verification. Report failures directly and leave concrete reproduction steps. Do not claim certification or regulatory compliance from software checks alone.

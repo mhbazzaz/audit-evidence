@@ -17,6 +17,8 @@ If a role cannot open Reports or Administration, those menu items are absent. Op
 
 Administrators maintain standards, requirements, and controls. Other roles can read them. A control belongs to a standard and can map to requirements. Control pages show mapped evidence and, when the role has `ai.use`, a grounded analysis.
 
+Common controls sit above frameworks. Attach approved evidence to a common control, then map it to controls in one or more standards. Only an approved full mapping inherits coverage. A partial mapping stays visible and does not close a gap. Framework mappings shows native coverage, inherited coverage, reuse, and synthetic framework imports with provenance.
+
 ## Documents
 
 Users with `document.manage` upload a titled file. The API stores the bytes and starts text extraction. Later versions can be added on the document page. Anyone with `document.read` can download a version.

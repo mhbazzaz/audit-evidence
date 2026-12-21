@@ -24,7 +24,7 @@ test('login and critical audit evidence flows', async ({ page }) => {
   await page.getByLabel('Filter standards').fill(`Internal control standard ${stamp}`);
   await expect(page.getByRole('cell', { name: `Internal control standard ${stamp}` })).toBeVisible();
 
-  await page.getByRole('link', { name: 'Controls' }).click();
+  await page.getByRole('link', { name: 'Controls', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Controls', exact: true })).toBeVisible();
   await page.getByLabel('Filter controls').fill('CTL-ISMS-01');
   await page.getByRole('link', { name: 'CTL-ISMS-01' }).click();

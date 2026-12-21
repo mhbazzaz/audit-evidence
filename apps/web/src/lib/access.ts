@@ -32,6 +32,8 @@ export const PAGE_PERMISSION: Record<string, PermissionCode> = {
   '/evidence': 'evidence.read',
   '/documents': 'document.read',
   '/controls': 'control.read',
+  '/common-controls': 'control.read',
+  '/framework-mappings': 'control.read',
   '/standards': 'control.read',
   '/compliance': 'control.read',
   '/findings': 'audit.read',

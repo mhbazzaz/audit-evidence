@@ -6,9 +6,9 @@ import { createRequire } from 'node:module';
 import { createServer } from 'node:net';
 import { dirname, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
 
-const root = dirname(import.meta.dirname);
-process.chdir(root);
+const root = fileURLToPath(new URL('../', import.meta.url));
 const env = process.env;
 const flags = new Set(process.argv.slice(2));
 const children = new Set();
@@ -115,7 +115,10 @@ function launch(name, cwd, args) {
 
 async function main() {
   const [major, minor] = process.versions.node.split('.').map(Number);
-  if (major < 22 || (major === 22 && minor < 12)) throw new Error('Node.js 22.12 or later is required.');
+  if (major < 22 || (major === 22 && minor < 12)) {
+    throw new Error(`Node.js 22.12 or later is required. Found ${process.version}. With nvm, run "nvm install 22" and "nvm use 22", then retry npm start.`);
+  }
+  process.chdir(root);
   if (!env.npm_execpath || [...flags].some(flag => !['--skip-models', '--reinstall'].includes(flag))) {
     throw new Error('Usage: npm start [-- --skip-models --reinstall]');
   }

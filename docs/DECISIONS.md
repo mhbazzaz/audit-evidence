@@ -1,61 +1,18 @@
-# Decisions
+# Engineering decisions
 
-## D1. Modular monolith
+These decisions describe the current implementation. See [architecture](ARCHITECTURE.md) for entry points and [roadmap](ENTERPRISE_ROADMAP.md) for future requirements.
 
-**Decision.** One NestJS deployable with module boundaries.
-
-**Why.** The MVP does not need independent scaling or separate release trains. A monolith keeps transactions, tenant isolation, and audit logging in one place.
-
-## D2. PostgreSQL as the only transactional store
-
-**Decision.** Business state lives in PostgreSQL. Elasticsearch, Redis, and MinIO are projections or blob storage.
-
-**Why.** Search indexes and queues can be rebuilt. Evidence approval cannot depend on them.
-
-## D3. Keycloak for identity, local RBAC for authorization
-
-**Decision.** Keycloak authenticates. The API authorizes with local roles and permissions, always filtered by organization.
-
-**Why.** Enterprise SSO and LDAP/AD belong in the identity provider. Fine-grained evidence permissions belong next to the domain.
-
-## D4. Provider interfaces only at vendor boundaries
-
-**Decision.** `StorageProvider`, `OCRProvider`, `AIProvider`, `EmbeddingProvider`, `WorkflowEngine`. No extra repository or use-case layers.
-
-**Why.** These five boundaries are the ones that change with infrastructure. Extra abstraction would hide the domain.
-
-## D5. Workflow engine fallback
-
-**Decision.** Camunda 8 is the production workflow engine. When `WORKFLOW_ENGINE=local` or Zeebe is unreachable at startup, a PostgreSQL state machine implements the same `WorkflowEngine` contract.
-
-**Why.** Local development and CI must run the approval flows without a full Camunda cluster, while production can require Zeebe.
-
-## D6. Real local AI, honest failure
-
-**Decision.** RAG calls Ollama through `AIProvider`. If the model or retrieved chunks are missing, the API returns an explicit insufficient-evidence or model-unavailable result.
-
-**Why.** Fabricated citations would be worse than no answer in an audit product.
-
-## D7. Transparent compliance readiness
-
-**Decision.** Readiness = controls with at least one approved, in-date evidence item ÷ applicable controls. The dashboard shows the numerator, denominator, and exclusions.
-
-**Why.** An opaque score would not survive an auditor's question.
-
-## D8. Soft delete only for documents and evidence
-
-**Decision.** Documents and evidence use `deletedAt`. Standards, controls, audits, and findings stay hard-referenced and change status instead.
-
-**Why.** Evidence history must remain reconstructable. Catalog records are retired by status, not hidden.
-
-## D9. Test authentication
-
-**Decision.** Automated tests may issue signed JWTs with a test key when `AUTH_MODE=test`. Production only accepts Keycloak tokens.
-
-**Why.** Domain tests should not depend on a browser login, and production must not accept the test issuer.
-
-## D10. n8n omitted from the required stack
-
-**Decision.** n8n is documented as optional. Notifications are in-app for the MVP.
-
-**Why.** No external integration is required to complete the evidence lifecycle.
+| Decision | Reason and consequence |
+| --- | --- |
+| D1. Modular NestJS application | HTTP, workers and scheduled work share domain services and Prisma transactions. Adding API replicas also adds schedulers. Test coordination before scaling out. |
+| D2. PostgreSQL for business state | Store review decisions, versions, event rows and embeddings together. Preserve object bytes separately. Rebuild search projections from retained chunks. |
+| D3. Keycloak identity and application access | Resolve an active local user by subject. Apply role grants and record scope on the server. Directory changes alone do not assign application roles. |
+| D4. Provider boundaries | Storage, OCR, embeddings, text generation and workflow execution have infrastructure-specific implementations. Verify actual provider capabilities before enforcing retention or relying on remote execution. |
+| D5. Local workflow state | Local execution is the default. Evidence uses outbox events and the selected engine. A designer definition has its own engine. A local decision can exist without a remote start. |
+| D6. Grounded AI | Retrieve authorized text and return citations. An unavailable model or insufficient source material should be visible to the user. A reviewer remains responsible for the decision. |
+| D7. Transparent readiness | Divide active controls with current approved evidence by active controls. An empty denominator yields null. Report open findings separately. |
+| D8. Retained review history | Evidence and documents support soft deletion. Pin versions on submission. A purge requires explicit policy and eligibility checks. Holds and associated records can prevent deletion. |
+| D9. Test-only authentication | The JWT guard permits test tokens in test mode outside production. Keep shared deployments on Keycloak. |
+| D10. In-app delivery | In-app notifications and outbox delivery work without a separate automation product. Investigate failed delivery before replaying a side effect. |
+| D11. Repeatable demo setup | Apply migrations before seeding. A default start skips seeding when any organization exists. Explicit seeding runs transactionally and preserves existing role assignments. |
+| D12. Search and browse | Ranked search is bounded. An empty query pages through scoped PostgreSQL chunks so clearing a failed search restores the full accessible list. |

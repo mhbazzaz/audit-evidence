@@ -2,29 +2,14 @@
 
 The product is a modular monolith. One NestJS process serves `/api/v1`, runs the document worker, and talks to the infrastructure in Docker Compose. A React SPA is the only user interface.
 
-```text
-Browser
-  │  password grant to Keycloak
-  │  Bearer token to the API
-  ▼
-NestJS API
-  ├── PostgreSQL + pgvector
-  ├── Redis + BullMQ
-  ├── MinIO
-  ├── Elasticsearch
-  ├── Keycloak JWKS
-  ├── Ollama
-  └── Zeebe REST, when WORKFLOW_ENGINE=camunda
-```
-
-PostgreSQL holds every business record. MinIO holds file bytes. Elasticsearch and pgvector are search projections. Redis holds the processing queue. Keycloak holds passwords. The API never trusts a client-supplied organization id.
+The [architecture diagram](ARCHITECTURE.md#request-and-data-flow) shows the runtime connections. PostgreSQL holds business records and vectors, MinIO or disk holds original file bytes, Elasticsearch indexes chunks and Redis carries jobs. Keycloak handles credentials.
 
 ## Request path
 
 1. The browser stores the Keycloak access token and refresh token in `sessionStorage`.
 2. Each API call sends `Authorization: Bearer …`, `Accept-Language`, and `X-Language`.
 3. Nest assigns a correlation id, applies Helmet, CORS, and a rate limit of 120 requests per minute.
-4. `JwtGuard` validates the token. Public routes are only `/health` and `/ready`.
+4. `JwtGuard` validates the token. Health and readiness are public. Supplier portal routes bypass the application JWT and require an invitation token.
 5. The guard loads the local user by Keycloak `sub`, rejects inactive or unknown users, and attaches roles and permissions.
 6. `PermissionsGuard` checks the permission declared on the route.
 7. The domain service scopes every query by the user's `organizationId`.
@@ -42,38 +27,15 @@ Keycloak authenticates. The application authorizes.
 - `/auth/me` returns the local profile plus the flattened permission list.
 - The web app hides menu items, pages, and actions the permission list does not allow. A blocked URL redirects to the first allowed page. The API still returns 403 if a client calls a forbidden route.
 
-Details: [keycloak.md](keycloak.md).
-
-## Domain chain
-
-```text
-Standard → Requirement → Control → Evidence → Document
-                                      ↓
-                                    Audit
-                                      ↓
-                                   Finding
-                                      ↓
-                                  Remediation
-```
-
-A control is covered when it has at least one approved evidence item whose `validUntil` is empty or still in the future. Readiness is covered applicable controls divided by applicable active controls. The dashboard shows the numerator, the denominator, and the formula. Missing evidence, expiry, pending reviews, and open findings are reported beside that ratio. They are not mixed into it.
+See [Keycloak and permissions](keycloak.md).
 
 ## Evidence lifecycle
 
-```text
-Draft → Submitted → Under review → Approved
-                         ↓
-                      Rejected → Draft   (after the owner edits the record)
+An owner maps a draft to controls and attaches documents. Submit locks the relevant records, checks the current files are ready, and pins version IDs, storage keys, checksums and control details in a submission. A replacement upload leaves the review set unchanged.
 
-Approved → Expired
-Approved → Archived
-```
+An independent reviewer checks the submission. A rejection requires a comment. Editing a rejected item returns it to draft and resubmission creates another revision. An older approval without provable versions stays unverified. Reconciliation records a note. Review downloads use `/evidence/:id/submissions/:submissionId/documents/:versionId/download`.
 
-Submit is allowed only from Draft, and only when the record has at least one mapped control and one attached document whose current version is Ready. Inside the submission transaction the API locks the evidence and document rows, pins each exact `DocumentVersion` with checksum and storage key, snapshots the mapped controls, then writes Submitted and Under review. A later document replacement cannot change that review set. Rejected submissions stay in history. Resubmit creates the next revision.
-
-Approve and reject require the matching permission and record the decision on the current submission revision. Reject requires a comment. Editing a rejected record returns it to Draft so the owner can repair and resubmit. Review downloads use `/evidence/:id/submissions/:submissionId/documents/:versionId/download`. Legacy approvals without a proven historical version are marked unverified.
-
-Approved evidence with a past `validUntil` can be marked Expired. Archived evidence is closed.
+The [domain model](domain-model.md) explains the coverage calculation. [Workflow delivery](zeebe.md) is asynchronous. A committed decision can precede its notification or workflow update.
 
 ## Documents and processing
 
@@ -83,7 +45,7 @@ If `CLAMAV_HOST` is set, the API scans the bytes with ClamAV. If ClamAV is not c
 
 Accepted bytes go to MinIO, or to local disk when `STORAGE_DRIVER=disk`. PostgreSQL stores metadata, checksum, and version rows.
 
-A BullMQ job then:
+The processing worker performs these steps.
 
 1. Reads the file from storage
 2. Extracts text, using OCR for images
@@ -91,17 +53,17 @@ A BullMQ job then:
 4. Asks Ollama for an embedding of each chunk and stores the vector in pgvector
 5. Indexes each chunk in Elasticsearch
 
-If Redis is down, the API processes the version inline. If Ollama is down, chunks are still stored and indexed; embeddings are skipped. On API startup the worker reindexes existing chunks.
+If queue initialization fails, processing can run inline. When the embedding model is unavailable the text can still be indexed. On API startup the worker reindexes existing chunks.
 
 Administrators can rebuild the search projection with `POST /api/v1/admin/reindex`.
 
 ## Search
 
-`GET /api/v1/search?q=` runs lexical Elasticsearch search scoped to the organization. Results are paginated. The header search box uses this endpoint.
+The header submits to `/search?q=…`. Clearing the input removes the query and resets pagination. With no query the API reads scoped document chunks from PostgreSQL and returns a total. A text query uses Elasticsearch and PostgreSQL fallback, checks access and limits ranked results to 100. Deleted documents are excluded. Search can include text from different versions. Use the submitted review set when the exact version matters.
 
 ## Assistant and RAG
 
-`POST /api/v1/ai/ask` retrieves lexical and semantic chunks, optionally restricted to documents mapped to a control, then asks Ollama to answer only from those chunks.
+`POST /api/v1/ai/ask` retrieves lexical and semantic chunks, optionally scoped to approved submission versions for a control, then asks Ollama to answer only from those chunks.
 
 The API returns citations with document title, page, chunk index, and excerpt. If retrieval finds nothing, or the model answer is not grounded in the citations, the assistant says the evidence is insufficient. It does not invent documents, pages, or approvals.
 
@@ -119,18 +81,12 @@ These records live in PostgreSQL. The workflow contract also names `audit-lifecy
 
 Review, approval, and rejection create in-app notifications for the relevant users. The header lists them and can mark them read.
 
-Administration shows users, role assignment, and the append-only audit log.
+Administration shows users, role assignments, audit logs and outbox records. Submit, approve and reject write events. The dispatcher delivers notifications and workflow updates. Review dead letters before replaying a failed event.
 
 ## Language
 
 The UI defaults to English. فارسی sets `lang=fa` and `dir=rtl`. The API translates known error messages, notification titles, the readiness formula, and assistant answers when the request language is Persian.
 
-## What stays local by default
+## Background work
 
-`.env.example` sets:
-
-- `AUTH_MODE=keycloak`
-- `WORKFLOW_ENGINE=local`
-- `STORAGE_DRIVER=minio`
-
-Local workflow mode keeps development and tests independent of Zeebe. Production can set `WORKFLOW_ENGINE=camunda` after Zeebe is reachable. Details: [zeebe.md](zeebe.md).
+The API hosts the document worker and checks SLA, collections, monitoring, risks and vendor work every minute. The default configuration uses Keycloak, MinIO and local workflow state. A live collection feed or remote workflow engine introduces additional network dependencies. See [operations](operations.md) and [rollout settings](REVIEW_FIXES.md).

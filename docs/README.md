@@ -1,26 +1,37 @@
 # Documentation
 
-AI Audit Evidence Manager is an on-premise desk for bank audit evidence. It keeps a reconstructable chain from standard to control to evidence to document, then through audit, finding, and remediation.
+Choose a task below. Commands use the repository root unless a section specifies another directory.
 
-Start here:
+## Run and use the application
 
-| Document | What it covers |
-|---|---|
-| [getting-started.md](getting-started.md) | Install, start infrastructure, seed Demo Bank, sign in |
-| [how-it-works.md](how-it-works.md) | Request path, evidence lifecycle, search, RAG, jobs, tenancy |
-| [user-guide.md](user-guide.md) | Screens, roles, and the daily evidence and audit flow |
-| [keycloak.md](keycloak.md) | Realm, login, tokens, users, and local RBAC |
-| [zeebe.md](zeebe.md) | Camunda 8 / Zeebe, the local workflow engine, and how to switch |
-| [operations.md](operations.md) | PostgreSQL, MinIO, Redis, Elasticsearch, Ollama, ClamAV |
-| [api.md](api.md) | REST endpoints, permissions, pagination, language headers |
-| [ARCHITECTURE.md](ARCHITECTURE.md) | System shape and data ownership |
-| [domain-model.md](domain-model.md) | Records, ERD, readiness formula |
-| [deployment.md](deployment.md) | Local and production deployment notes |
-| [backup-restore.md](backup-restore.md) | Backup and restore |
-| [DECISIONS.md](DECISIONS.md) | Architecture decisions |
-| [DESIGN.md](DESIGN.md) | Interface tokens and layout |
-| [PRODUCT.md](PRODUCT.md) | Product facts |
-| [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) | Original build phases |
-| [AI_Audit_Evidence_Manager_Cursor_Spec.md](AI_Audit_Evidence_Manager_Cursor_Spec.md) | Product specification |
+| Goal | Guide |
+| --- | --- |
+| Check the product scope and limitations | [Product overview](PRODUCT.md) |
+| Start the demo, migrate, seed, resolve port conflicts or run tests | [Getting started](getting-started.md) |
+| Submit evidence, review a pinned file or clear search results | [User guide](user-guide.md) |
+| Provision users and diagnose sign-in | [Keycloak and permissions](keycloak.md) |
 
-The repository root keeps a short [README.md](../README.md) that points here.
+## Develop and integrate
+
+| Goal | Guide |
+| --- | --- |
+| Locate modules and data stores | [Architecture](ARCHITECTURE.md) |
+| Follow a request, upload or approval | [How it works](how-it-works.md) |
+| Understand submissions, permissions and readiness | [Domain model](domain-model.md) |
+| Find an endpoint and required permission | [API reference](api.md) |
+| Build a bilingual page | [Interface conventions](DESIGN.md) |
+| Understand design trade-offs | [Engineering decisions](DECISIONS.md) |
+| Choose a workflow engine | [Local workflows and Zeebe](zeebe.md) |
+
+## Deploy and operate
+
+- [Deployment](deployment.md) covers build inputs, migrations, readiness and rollback.
+- [Operations](operations.md) covers service checks, queues, license status and integrity.
+- [Backup and restore](backup-restore.md) covers identity, metadata, objects and signing keys.
+- [Rollout checks](REVIEW_FIXES.md) includes live collection feeds, retention and acceptance tests.
+
+## Plan changes
+
+Start with [implementation progress](IMPLEMENTATION_PROGRESS.md) for the current baseline and verification limits. Use the [enterprise roadmap](ENTERPRISE_ROADMAP.md) for feature requirements. The [original product specification](AI_Audit_Evidence_Manager_Cursor_Spec.md) and [implementation plan](IMPLEMENTATION_PLAN.md) preserve earlier design goals. For runnable commands use the [current setup guide](getting-started.md).
+
+[Repository home](../README.md)

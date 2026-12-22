@@ -1,7 +1,13 @@
 # Enterprise implementation guide for Audit Evidence
 
-**Audience** — Cursor and engineers working in `mhbazzaz/audit-evidence`.  
-**Baseline** — `2e2c935` on 2026-12-21. All items below are planned work until verified in the target checkout.
+This is the acceptance guide for M0–M6 and F01–F15. It was first written against `2e2c935`. The current application already implements substantial parts of every milestone. Begin with [implementation progress](IMPLEMENTATION_PROGRESS.md), then reproduce the specific gap before making changes. The requirements below describe target behavior. They do not establish that an integration has been verified.
+
+## Current entry points
+
+- [Getting started](getting-started.md) documents `npm start`, database-only mode, repeat seeding and port selection.
+- [User guide](user-guide.md) and [design conventions](DESIGN.md) describe the English and Persian interfaces.
+- [API reference](api.md) lists the implemented routes and permission checks. Compare it with the controllers when adding a route.
+- [Rollout checks](REVIEW_FIXES.md) distinguish test fixtures from live feeds and identify checks that need deployment infrastructure.
 
 ## How to execute this guide
 
@@ -23,7 +29,7 @@ Priority indicates product value. Delivery order accounts for prerequisites. Eac
 | M5 | Remaining F08 integrity controls, F02 AI assistance, F07 gap analysis and AI workflows | A reviewer verifies an export offline and follows a bilingual citation to its exact source. |
 | M6 | F13 regulatory change, F14 third parties, F15 benchmarking, offline operations and release qualification | An approved regulatory revision reaches affected owners and vendor evidence stays isolated. |
 
-**First implementation task, M0.1.** Capture a reproducible baseline, then deliver exact document version pinning through the evidence review UI. Run the F08 replacement test and tenant tests before proceeding. Keep subsequent M0 tasks separately reviewable.
+Use the F08 replacement case as a regression check. Submit version one, upload version two, then confirm that review and export still identify version one. Repeat with an account outside the permitted scope.
 
 ### Repository integration points
 
@@ -269,17 +275,14 @@ npm test
 For integration tests configure a disposable environment following [getting started](getting-started.md). Use the repository's existing infrastructure if already running. Check service health and install the matching Playwright browser first.
 
 ```sh
-npm run infra:up
-npm run db:migrate
-npm run db:seed
-npm run test:e2e
+npm start -- --seed
 ```
 
-Run API integration tests again with a healthy API. Distinguish skipped tests, substitute adapters and live provider tests. A passing build alone does not establish feature completion. Update API documentation, bilingual user guidance, configuration examples, migration and rollback instructions, and tests for each delivery. Keep secrets, generated assets, local credentials and temporary fixtures out of commits.
+Leave that process running. In another terminal run `npm test` and `npm run test:e2e` with the default ports available. Distinguish skipped tests, substitute adapters and live provider tests. A passing build alone does not establish feature completion. Update API documentation, bilingual user guidance, configuration examples, migration and rollback instructions, and tests for each delivery. Keep secrets, generated assets, local credentials and temporary fixtures out of commits.
 
-### Handoff format for Cursor
+### Historical handoff and future updates
 
-Append one short entry per completed or partial work item below. Preserve earlier entries and do not mark a parent feature complete until every required subtask and acceptance case is covered.
+The table below records the original delivery sequence. Later milestones supersede earlier next steps, including the M1 export gap. Record further changes in [implementation progress](IMPLEMENTATION_PROGRESS.md). Preserve earlier entries and do not mark a parent feature complete until every required subtask and acceptance case is covered.
 
 | Work item | State | Implementation and migrations | Tests and observed results | Remaining gaps and next task |
 | --- | --- | --- | --- | --- |

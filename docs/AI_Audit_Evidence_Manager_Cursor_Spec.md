@@ -1,4 +1,16 @@
-# AI Audit Evidence Manager — Cursor Master Specification
+# AI Audit Evidence Manager · Original product specification
+
+> **Historical requirements.** This brief describes the original MVP. The current repository includes later enterprise features, a one-command launcher and a bilingual workspace. Keep the requirements below as design history. Use the [current product overview](PRODUCT.md), [implementation progress](IMPLEMENTATION_PROGRESS.md) and [enterprise roadmap](ENTERPRISE_ROADMAP.md) to scope further work.
+
+## Applying this specification to the current code
+
+| Original concern | Current reference |
+| --- | --- |
+| First build and setup | [Local startup, migrations and seed](getting-started.md) |
+| Platform and data model | [Architecture](ARCHITECTURE.md) and [domain model](domain-model.md) |
+| Authorization and enrollment | [Keycloak and local permissions](keycloak.md) |
+| UI and language support | [Interface conventions](DESIGN.md) and [user guide](user-guide.md) |
+| Integration and verification | [API reference](api.md) and [release tests](REVIEW_FIXES.md#release-tests) |
 
 ## Role
 
@@ -770,7 +782,7 @@ A feature is complete when applicable:
 
 ---
 
-## 23. First Task
+## 23. Original first task
 
 Do **not** start coding immediately.
 

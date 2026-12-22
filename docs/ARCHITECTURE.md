@@ -1,116 +1,44 @@
 # Architecture
 
-AI Audit Evidence Manager is an on-premise modular monolith for banks and financial institutions. It manages audit evidence against configurable standards and controls. It is not a generic document store and not a full GRC suite.
+The application is a modular NestJS API with a React single-page client. The API hosts HTTP handlers, a document worker, periodic jobs and outbox delivery in the same process. The [local launcher](../scripts/start-local.mjs) starts the application on the host and its dependencies in Compose.
 
-## System context
+## Request and data flow
 
-```text
-Browser (React)
-    │  OIDC (Keycloak)
-    ▼
-NestJS API  /api/v1
-    ├── PostgreSQL + pgvector   transactional truth, embeddings
-    ├── Redis + BullMQ          document processing jobs
-    ├── MinIO                   file bytes
-    ├── Elasticsearch           full-text index
-    ├── Keycloak                identity, SSO, LDAP/AD readiness
-    ├── Ollama                  local LLM and embeddings
-    └── Camunda 8 / Zeebe       approval, audit, remediation workflows
+```mermaid
+flowchart TD
+  Browser["React web app"] -->|Sign in and refresh| Identity["Keycloak"]
+  Browser -->|API requests| Proxy["Vite or Nginx"]
+  Proxy --> API["NestJS API"]
+  API -->|Signing keys| Identity
+  API -->|State and vectors| DB["PostgreSQL and pgvector"]
+  API -->|Document versions| Storage["MinIO or disk"]
+  API -->|Background processing| Jobs["BullMQ and Redis"]
+  API -->|Text search| ES["Elasticsearch"]
+  API -->|Embeddings and answers| AI["Ollama"]
+  API -->|Optional process starts| Engine["Zeebe"]
 ```
 
-n8n is optional and only for outbound integrations. It never owns business state.
+## Where to make changes
 
-## Application shape
+| Concern | Entry points | Responsibility |
+| --- | --- | --- |
+| Navigation and permissions | [Routes](../apps/web/src/App.tsx), [access map](../apps/web/src/lib/access.ts), [shell](../apps/web/src/layout/Shell.tsx) | Lazy pages, menu visibility, language, global search |
+| HTTP | [Bootstrap](../apps/api/src/main.ts), [controllers](../apps/api/src/http), [client](../apps/web/src/lib/api.ts) | Prefix, headers, errors, refresh and request contracts |
+| Access | [Authentication](../apps/api/src/auth), [record filters](../apps/api/src/access/filters.ts) | Identity, grants, unit scope, delegated access and clearance |
+| Persistence | [Schema](../apps/api/prisma/schema.prisma), [migrations](../apps/api/prisma/migrations) | Business records, review snapshots, events and embeddings |
+| Processing | [Job runner](../apps/api/src/jobs/job.runner.ts), [processing service](../apps/api/src/documents/processing.service.ts) | Queue, extraction, indexing, reminders and scheduled tasks |
+| Retrieval | [Search service](../apps/api/src/search/search.service.ts), [AI](../apps/api/src/ai) | Scoped text matches, vector retrieval and citations |
+| Workflow | [Outbox](../apps/api/src/events/outbox.service.ts), [engines and designer](../apps/api/src/workflows) | Evidence events, local state and published workflow revisions |
+| Enterprise operations | [Enterprise routes](../apps/api/src/http/enterprise.controller.ts) | Integrity, gap analysis, regulatory changes, suppliers, benchmarks and licensing |
 
-One NestJS process hosts the HTTP API, background workers, and domain modules:
+## State and recovery
 
-| Module | Responsibility |
-|---|---|
-| `auth` | JWT validation, session identity, permission checks |
-| `organizations` | Tenant records and isolation |
-| `users` / `roles` | Directory, RBAC assignments |
-| `standards` / `controls` | Configurable frameworks, requirements, controls |
-| `documents` | Upload, versions, MinIO metadata |
-| `evidence` | First-class evidence lifecycle |
-| `audits` | Audits, requests, findings, remediation |
-| `compliance` | Gap analysis and transparent readiness |
-| `workflows` | `WorkflowEngine` over Camunda or local engine |
-| `ai` | RAG, citations, advisory recommendations |
-| `search` | Hybrid Elasticsearch + pgvector retrieval |
-| `notifications` | In-app notices |
-| `reports` | Readiness and audit reports |
-| `administration` | Users, roles, org settings, audit log |
+PostgreSQL owns business state, document metadata, extracted chunks and their embeddings. Storage owns the original bytes. Elasticsearch indexes chunks and Redis carries jobs. The API can refresh a search index from stored chunks. A database restore alone cannot recover original uploads. Preserve identity, signing material and external workflow state separately.
 
-HTTP controllers stay thin. Domain services own business rules. Prisma is the persistence layer. External systems sit behind `StorageProvider`, `OCRProvider`, `AIProvider`, `EmbeddingProvider`, and `WorkflowEngine`.
+The default approval engine is local. The designer also stores an engine on each definition. A remote start can fail after a local record is committed. Inspect the corresponding delivery state before retrying. See [workflow behavior](zeebe.md).
 
-## Data ownership
+## Runtime boundaries
 
-- PostgreSQL is the source of truth for all business records.
-- MinIO stores file bytes only.
-- Elasticsearch is a search projection, rebuilt from PostgreSQL and extracted text.
-- pgvector stores chunk embeddings next to chunk metadata.
-- Redis holds queues and short-lived cache, never official records.
-- Keycloak owns credentials. The application stores a local user profile keyed by Keycloak subject.
+The web app uses relative `/api/v1` requests. Vite proxies to the selected API port during local startup. The supplied Nginx configuration proxies to `api:3000`. The browser contacts Keycloak directly, so its token endpoint must be reachable from the browser. The API must also reach the issuer and its signing keys.
 
-## Request path
-
-1. Correlation ID is assigned.
-2. Helmet, CORS, and rate limits apply.
-3. JWT is validated against Keycloak JWKS, except public health routes.
-4. The local user, organization, and permissions are loaded.
-5. Every query is scoped by `organizationId` on the server.
-6. Domain service runs, writes an append-only audit log for important actions, and returns a consistent envelope.
-
-## Document intelligence
-
-```text
-Upload → MIME/size/type checks → MinIO
-      → BullMQ job
-      → malware scan hook
-      → text extraction / OCR
-      → chunking
-      → embeddings (Ollama)
-      → Elasticsearch index
-      → pgvector rows
-```
-
-Uploaded files are untrusted. The API never stores file bytes in PostgreSQL.
-
-## AI / RAG
-
-```text
-Question → query analysis → hybrid retrieval → ranking
-        → chunks → AIProvider (Ollama) → answer + citations
-```
-
-If retrieved evidence is insufficient, the assistant says so. It never invents documents, pages, or approvals. Recommendations stay advisory. Human approval remains authoritative.
-
-## Workflows
-
-`WorkflowEngine` starts and advances:
-
-- Evidence approval
-- Audit lifecycle
-- Remediation
-
-Camunda 8 is the production engine. A PostgreSQL-backed local engine implements the same contract for development and automated tests when Zeebe is not reachable.
-
-## Frontend
-
-React + Vite SPA. Work happens in dense tables, filters, and a record inspector. The AI assistant is contextual to a control, evidence item, or audit, not a generic chat clone.
-
-## Deployment
-
-Docker Compose runs the full stack locally. Production uses the same images with externalized secrets. Kubernetes manifests are optional; local development does not require a cluster.
-
-## Related documents
-
-- [README.md](README.md)
-- [how-it-works.md](how-it-works.md)
-- [keycloak.md](keycloak.md)
-- [zeebe.md](zeebe.md)
-- [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md)
-- [DECISIONS.md](DECISIONS.md)
-- [domain-model.md](domain-model.md)
-- [deployment.md](deployment.md)
-- [backup-restore.md](backup-restore.md)
+Read [how it works](how-it-works.md) for a request walkthrough, [domain model](domain-model.md) for review relationships and [deployment](deployment.md) for operational assumptions.

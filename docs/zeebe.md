@@ -1,117 +1,34 @@
-# Zeebe and workflows
+# Local workflows and Zeebe
 
-Camunda 8 uses Zeebe as the workflow broker. This application talks to Zeebe through a small `WorkflowEngine` contract:
+Two paths can start workflows. Check which path produced the record before diagnosing a missing remote instance.
 
-- `start` a process for a business key
-- `advance` that process with an event
-- `ping` the engine
+| Path | Selection | Local record | Remote process ID |
+| --- | --- | --- | --- |
+| Evidence submission and review | API setting `WORKFLOW_ENGINE`, default `local` | `WorkflowInstance` | `evidence-approval` |
+| Published workflow definition | Engine saved on the definition | `DesignedWorkflowInstance` and tasks | Definition code |
 
-Two implementations exist.
+The [Compose stack](../docker-compose.yml) starts Zeebe 8.6.7 even when the API uses local approvals. It publishes gateway port 26500 and REST port 8088. The local API reads `ZEEBE_REST_URL`, default `http://localhost:8088`.
 
-| Engine | When it is used | Where state lives |
-|---|---|---|
-| Local | `WORKFLOW_ENGINE=local` (default) | PostgreSQL `WorkflowInstance` |
-| Camunda | `WORKFLOW_ENGINE=camunda` | Local row plus a Zeebe process instance when Zeebe accepts the start call |
+## Evidence approval
 
-Evidence approval is the path that currently starts and advances a workflow. Submit starts `evidence-approval`. Approve sends `approve`. Reject sends `reject`.
+1. Submission pins the review set and records an outbox event. The [dispatcher](../apps/api/src/events/outbox.service.ts) starts the workflow using the evidence ID as business key.
+2. The [local engine](../apps/api/src/workflows/local.engine.ts) stores `UNDER_REVIEW`. The [Camunda adapter](../apps/api/src/workflows/camunda.engine.ts) also attempts `POST /v2/process-instances`. A successful call records the external key. A failed call logs a warning and leaves local state in place.
+3. Approve and reject advance local state to `APPROVED` or `REJECTED`. The adapter does not publish those transitions as Zeebe messages. Confirm the local review and any remote work independently.
 
-## Local engine
+The engine contract also names audit lifecycle and remediation transitions. Their presence in the contract does not establish a deployed BPMN process.
 
-The local engine is a PostgreSQL state machine. It does not need Zeebe.
+## Designer workflows
 
-Evidence approval states:
+Use **Workflows** to define ordered assignments, validate a revision and publish it. Simulation computes a local path without starting Zeebe. Starting a published definition creates local tasks and pins the revision. Publishing another revision leaves earlier instances on their original version.
 
-```text
-start   → UNDER_REVIEW
-approve → APPROVED
-reject  → REJECTED
-```
+The [designer](../apps/api/src/workflows/designer.service.ts) records remote start status separately. Inspect `GET /api/v1/workflow-instances/:id`. A pending or failed Camunda start can be retried through `POST /api/v1/workflow-instances/:id/retry-remote` with `workflow.manage`. Check the external system for an existing instance first, especially after a timeout. A remote start can succeed even when the response is lost.
 
-The same table can store `audit-lifecycle` and `remediation` instances. Those process names are part of the engine contract. The current audit and remediation screens write their own PostgreSQL status fields.
+## Enable and check Camunda
 
-Use the local engine for development, CI, and any environment where Zeebe is optional.
+1. Start the broker. For the demo run `curl -fsS http://localhost:8088/v2/topology`.
+2. Deploy matching process definitions separately. The application does not deploy BPMN on startup.
+3. For evidence approvals set `WORKFLOW_ENGINE=camunda` and `ZEEBE_REST_URL=http://localhost:8088` in the local environment and restart the API. Use a reachable private endpoint for a remote deployment.
+4. Check `dependencies.workflow` at `/api/v1/ready`. In Camunda mode this checks topology. Exercise a submission and verify the external key and business key in the broker.
+5. For a designer workflow, check the selected engine on the definition and inspect remote state after starting an instance.
 
-## What Compose starts
-
-`docker-compose.yml` starts Camunda Zeebe 8.6:
-
-| Port | Purpose |
-|---|---|
-| 26500 | Zeebe gateway |
-| 8088 | Zeebe REST API, mapped from container port 8080 |
-
-The API reads `ZEEBE_REST_URL`, default `http://localhost:8088`.
-
-This repository does not ship BPMN files and does not deploy process definitions on startup. Zeebe can be healthy while a process start still fails if `evidence-approval` has not been deployed.
-
-## Camunda adapter behavior
-
-When `WORKFLOW_ENGINE=camunda`:
-
-1. The adapter first writes the local workflow row. That keeps the desk consistent if Zeebe is down.
-2. It then `POST`s to `{ZEEBE_REST_URL}/v2/process-instances` with `processDefinitionId` set to the process type, for example `evidence-approval`, and variables that include the business key.
-3. If Zeebe returns success, the local row stores `engine=camunda` and the Zeebe process instance key.
-4. If Zeebe is unreachable or returns an error, the API logs a warning and keeps the local state.
-5. `advance` currently updates the local state machine. It does not publish a Zeebe message.
-6. Readiness calls `{ZEEBE_REST_URL}/v2/topology`. A failed ping marks workflow as down and does not block login or evidence CRUD.
-
-PostgreSQL evidence status remains the record auditors see. Zeebe is the optional process ledger beside that record.
-
-## Switch to Camunda
-
-1. Start Compose and confirm Zeebe REST:
-
-```sh
-curl -s http://localhost:8088/v2/topology
-```
-
-2. Deploy BPMN process definitions whose ids match the engine types you intend to start:
-
-- `evidence-approval`
-- `audit-lifecycle`
-- `remediation`
-
-Deploy them with the Camunda 8 REST or `zbctl` tools for your Zeebe version. The application will not deploy them for you.
-
-3. Set the API environment and restart the API:
-
-```sh
-WORKFLOW_ENGINE=camunda
-ZEEBE_REST_URL=http://localhost:8088
-```
-
-4. Check readiness:
-
-```sh
-curl -s http://localhost:3000/api/v1/ready
-```
-
-`dependencies.workflow` should be `true` when topology responds.
-
-5. Submit a draft evidence item as `owner`, then approve it as `reviewer`. Confirm the evidence status in the desk, the `WorkflowInstance` row in PostgreSQL, and the process instance in Zeebe.
-
-## Switch back to local
-
-```sh
-WORKFLOW_ENGINE=local
-```
-
-Restart the API. New workflow starts stay in PostgreSQL only.
-
-## Operate Zeebe
-
-- Persist `zeebe-data`. Losing the volume loses broker state.
-- Keep Zeebe on the private network. The local Compose ports are for development.
-- Watch disk watermarks. The Compose service raises the disk usage watermarks so a laptop disk does not pause the broker too early.
-- Back up PostgreSQL even when Zeebe is enabled. Evidence status, history, and the local workflow row live there.
-- If topology fails, the desk continues on local workflow state. Fix Zeebe, then decide whether to replay process instances.
-
-## Health
-
-| Check | Meaning |
-|---|---|
-| `GET http://localhost:8088/v2/topology` | Zeebe REST is reachable |
-| `GET http://localhost:3000/api/v1/ready` | API reports `dependencies.workflow` |
-| Evidence submit / approve | Local workflow row changes even if Zeebe start fails |
-
-See [operations.md](operations.md) for the other infrastructure services.
+To return evidence approvals to PostgreSQL, set `WORKFLOW_ENGINE=local` and restart the API. Existing remote processes and designer definitions require separate management. Preserve broker data and application state during [recovery](backup-restore.md).

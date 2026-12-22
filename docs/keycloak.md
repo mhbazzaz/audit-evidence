@@ -4,7 +4,7 @@ Keycloak is the identity provider. It stores usernames and passwords, issues tok
 
 ## Local realm
 
-Compose starts Keycloak 25 in development mode and imports `infra/keycloak/realm-aem.json`.
+Compose starts Keycloak 25.0.6 in development mode and imports the [demo realm](../infra/keycloak/realm-aem.json). The container mounts the import file only. The extra PostgreSQL database named `keycloak` is unused by this Compose service. Use `docker compose stop` if you need to keep the current container. Preserve changes before removing it.
 
 | Setting | Local value |
 |---|---|
@@ -24,15 +24,15 @@ Open the admin console at http://localhost:8080 and sign in with the Keycloak ad
 
 ## How sign-in works
 
-1. The login page posts username and password to  
-   `POST /realms/aem/protocol/openid-connect/token`  
+1. The login page posts username and password to
+   `POST /realms/aem/protocol/openid-connect/token`
    with `grant_type=password` and `client_id=aem-web`.
 2. Keycloak returns an access token and a refresh token.
 3. The web app stores both in `sessionStorage`.
 4. API calls send `Authorization: Bearer <access token>`.
-5. The API loads Keycloak JWKS from  
-   `http://localhost:8080/realms/aem/protocol/openid-connect/certs`  
-   and verifies the token issuer.
+5. The API loads Keycloak JWKS from
+   `http://localhost:8080/realms/aem/protocol/openid-connect/certs`
+   and verifies the issuer and the configured audience. The demo audience is `aem-api`.
 6. The API looks up `User.keycloakSub = token.sub`. If that local user is missing or not `ACTIVE`, the API returns 401 `User is not provisioned`.
 7. When the access token expires, the web app posts the refresh token to the same token endpoint and retries the API call once.
 
@@ -47,12 +47,12 @@ The imported demo subjects are fixed so they match the seed:
 
 ## Local authorization
 
-After the token is accepted, permissions come from PostgreSQL, not from Keycloak realm roles.
+After authentication the API reads permissions from PostgreSQL. [Default grants](../apps/api/src/domain/permissions.ts) apply to newly seeded roles. The seed preserves later changes. Unit membership, delegation, classification and record ownership can limit access even when a page is visible.
 
 | Role | What the desk allows |
 |---|---|
 | Administrator | Every permission, including Administration and Reports |
-| Audit Manager | Read evidence and documents, approve or reject evidence, run audits, generate reports |
+| Audit Manager | Read evidence and documents, approve or reject evidence, run audits, generate reports and inspect Operations |
 | Reviewer | Read evidence and documents, approve or reject evidence, use search and the assistant |
 | Evidence Owner | Create and submit evidence, manage documents, read audits and controls |
 | Viewer | Read evidence, audits, controls, documents, and search |
@@ -95,19 +95,14 @@ KEYCLOAK_AUDIENCE=aem-api
 - Export the realm after you add users or identity providers. See [backup-restore.md](backup-restore.md).
 - LDAP or Active Directory federation belongs in Keycloak. After federation, still provision the local `User` row and application role.
 
-## Useful checks
+## Troubleshooting
 
-```sh
-# Realm is up
-curl -s http://localhost:8080/realms/aem
+| Symptom | Check |
+| --- | --- |
+| Discovery fails | Run `curl -fsS http://localhost:8080/realms/aem/.well-known/openid-configuration` and inspect `docker compose logs --tail=80 keycloak`. |
+| Browser cannot reach the token endpoint | Check the browser-visible `VITE_KEYCLOAK_TOKEN_URL`, `VITE_KEYCLOAK_CLIENT_ID` and web origins. Both localhost ports 5173 and 4173 are allowed in the demo. |
+| Token is rejected | Compare issuer, realm, audience and subject with the API settings. A custom hostname can change the issuer. |
+| User is not provisioned | Check the local active profile and exact subject. For a demo database missing demo profiles, run `npm start -- --db-only --seed`. This cannot create Keycloak accounts or transfer a subject from another organization. |
+| User is signed in but a page is hidden | Check `GET /api/v1/auth/me` and the assigned roles. Sign in again after changing access. |
 
-# Password grant for the demo administrator
-curl -s -X POST http://localhost:8080/realms/aem/protocol/openid-connect/token \
-  -H 'Content-Type: application/x-www-form-urlencoded' \
-  -d 'client_id=aem-web' \
-  -d 'grant_type=password' \
-  -d 'username=admin' \
-  -d 'password=Admin123!'
-```
-
-Use the returned `access_token` as `Authorization: Bearer …` against `http://localhost:3000/api/v1/auth/me`.
+Avoid including raw access tokens, refresh tokens or passwords in diagnostic output.

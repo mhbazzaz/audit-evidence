@@ -1,12 +1,26 @@
 # Implementation progress
 
-**Environment** — local checkout on 2026-12-21. HEAD before remaining M0 was `9bde109` (`main`).  
-**Specification** — [ENTERPRISE_ROADMAP.md](ENTERPRISE_ROADMAP.md).  
-**Baseline commit named by the roadmap** — `2e2c935`.
+## Current baseline
 
-This file is the working checklist for M0–M6 and F01–F15. A feature is complete only when persistence, API, authorization, UI, translations, tests and documentation are verified.
+The documentation review used [application commit 2fdffae](https://github.com/mhbazzaz/audit-evidence/commit/2fdffae5eefb470efe69ad7b221e9c4653e8d35f) on 2026-12-22. Use [getting started](getting-started.md) for current commands and [rollout checks](REVIEW_FIXES.md) for release qualification.
 
-Allowed states: Planned, In progress, Blocked, Implemented with verification pending, Verified.
+| Change | Behavior | Verification boundary |
+| --- | --- | --- |
+| Local startup | Node 22.12+, dependency install, seven Compose services, model setup, compiled API and Vite | Startup simulations and build checks. Full Compose startup remains to be verified on the target machine. |
+| Port handling | Web 5173 or 4173, API 3000 through 3010, opt-in confirmed SIGTERM | Tested occupied listeners, Vite proxy and localhost fallback. Check both allowed origins with the deployed realm. |
+| Database setup | Nine committed migrations. Explicit demo seeding and database-only mode. Existing assignments are preserved. | Tested first and repeat runs with PGlite and pgvector and simulated Compose calls. Repeat on the deployment database engine. |
+| Operations and search | Empty license state, refresh, browser history and scoped results after clearing search | Four workspace browser tests passed using API fixtures. Pagination and soft deletion were also checked with seeded PGlite. |
+
+## Open verification work
+
+- Repeat authenticated review, supplier isolation, role and delegation changes against the target identity provider and database.
+- Check external feeds, remote workflow delivery, signing configuration, actual provider retention and offline model availability.
+- Drill backup, restore and rollback. Validate report rendering in English and Persian.
+- Treat earlier test counts as dated observations. A historical check mark does not establish current deployment readiness.
+
+## Historical implementation record
+
+The original milestone notes and handoff tables below preserve the delivery sequence. Later milestones supersede earlier open items. In particular, M6 adds PDF and DOCX exports after the M1 CSV work. See the [roadmap](ENTERPRISE_ROADMAP.md) for the original acceptance criteria.
 
 ## Baseline captured 2026-12-21
 
@@ -23,7 +37,7 @@ Allowed states: Planned, In progress, Blocked, Implemented with verification pen
 
 ### User changes reviewed (`2e2c935`)
 
-The last product commit hardened several MVP paths without delivering the enterprise roadmap:
+The baseline commit hardened several MVP paths.
 
 - Evidence submit, approve and reject now use a transaction and `updateMany` status guards.
 - Document replacement uses optimistic `currentVersion` and rolls back a stored object on conflict.
@@ -34,9 +48,9 @@ The last product commit hardened several MVP paths without delivering the enterp
 - Date-only validity uses local day bounds. Report activity includes the last selected day.
 - The SPA gained a bilingual redesign, permission-hidden navigation, list pagination and a single language switch.
 
-These changes improve reliability. They do not pin reviewed document versions.
+M0.1 subsequently added review version pinning.
 
-## Architecture now
+## Architecture at milestone handoff
 
 Modular monolith: NestJS API, React/Vite SPA, PostgreSQL + Prisma + pgvector, Redis/BullMQ, MinIO, Elasticsearch, Keycloak, optional Ollama and Zeebe.
 
@@ -225,16 +239,16 @@ Evidence submit pins exact `DocumentVersion` rows. Reviewers cannot approve thei
 - [x] Internal comparisons, cohort suppression, formula versions
 - [x] No invented peer scores
 
-## Known defects found during baseline
+## Historical defects and subsequent fixes
 
 1. Evidence review follows the mutable document’s latest version. Fixed in M0.1.
-2. `attachDocument` and `mapControl` do not require Draft status.
+2. Attachment and mapping edits now check the evidence state. See the [evidence service](../apps/api/src/evidence/evidence.service.ts).
 3. Control-scoped RAG retrieves any chunk of a linked document, including versions created after approval. Citations now filter to pinned version IDs.
 4. Playwright critical flow failed on the standards table after create/filter. Fixed during M0.1.
 5. Approve does not enforce separation of duties. Fixed in remaining M0.
 6. Camunda adapter still writes local state first. Documented in earlier architecture notes.
 
-## Handoff
+## Historical handoff
 
 | Work item | State | Implementation and migrations | Tests and observed results | Remaining gaps and next task |
 | --- | --- | --- | --- | --- |

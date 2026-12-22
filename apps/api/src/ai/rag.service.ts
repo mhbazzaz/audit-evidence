@@ -1,3 +1,5 @@
+import { filtersFor } from '../access/filters';
+import { AuthUser } from "../auth/auth.types";
 import { isApprovedAndCurrent } from '../domain/compliance';
 import { Inject, Injectable } from '@nestjs/common';
 import { PrismaService } from '../common/prisma.service';
@@ -24,23 +26,27 @@ export class RagService {
     @Inject(EMBEDDING_PROVIDER) private readonly embeddings: EmbeddingProvider,
   ) {}
 
-  async ask(organizationId: string, question: string, controlId?: string, locale: Locale = 'en') {
+  async ask(organizationId: string, question: string, controlId?: string, locale: Locale = 'en', user?: AuthUser) {
+    const filters = user ? await filtersFor(this.prisma, user) : undefined;
     let documentIds: string[] | undefined;
     let versionIds: string[] | undefined;
-    if (controlId) {
+    {
+      const now = new Date();
       const linked = await this.prisma.evidence.findMany({
         where: {
           organizationId,
           deletedAt: null,
           currentSubmissionId: { not: null },
-          controls: { some: { controlId } },
+          status: "APPROVED",
+          AND: [filters?.evidence ?? {}, { OR: [{ validUntil: null }, { validUntil: { gte: now } }] }, { OR: [{ validFrom: null }, { validFrom: { lte: now } }] }],
+          ...(controlId && { controls: { some: { controlId } } }),
         },
         select: { currentSubmissionId: true },
       });
       const submissionIds = linked.map((row) => row.currentSubmissionId).filter((id): id is string => Boolean(id));
       const pinned = submissionIds.length
         ? await this.prisma.evidenceSubmissionDocument.findMany({
-            where: { submissionId: { in: submissionIds }, submission: { organizationId } },
+            where: { submissionId: { in: submissionIds }, submission: { organizationId }, document: filters?.document },
             select: { documentId: true, documentVersionId: true },
           })
         : [];
@@ -92,11 +98,12 @@ export class RagService {
     }
   }
 
-  async analyzeControl(organizationId: string, controlId: string, locale: Locale = 'en') {
+  async analyzeControl(organizationId: string, controlId: string, locale: Locale = 'en', user?: AuthUser) {
+    const filters = user ? await filtersFor(this.prisma, user) : undefined;
     const control = await this.prisma.control.findFirst({
       where: { id: controlId, organizationId },
       include: {
-        evidence: { include: { evidence: true } },
+        evidence: { where: { evidence: filters?.evidence }, include: { evidence: true } },
         requirements: { include: { requirement: true } },
       },
     });
@@ -110,7 +117,7 @@ export class RagService {
       locale === 'fa'
         ? `کنترل ${control.code} ${control.title} را تحلیل کن. کدام شواهد تأیید شده و چه چیزی کم است؟`
         : `Analyze control ${control.code} ${control.title}. What evidence is approved and what is missing?`;
-    const rag = await this.ask(organizationId, question, controlId, locale);
+    const rag = await this.ask(organizationId, question, controlId, locale, user);
     return {
       control: { id: control.id, code: control.code, title: control.title },
       approvedEvidence: approved.map((item) => ({

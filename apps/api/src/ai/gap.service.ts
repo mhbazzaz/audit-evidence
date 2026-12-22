@@ -1,3 +1,4 @@
+import { filtersFor } from '../access/filters';
 import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../common/prisma.service';
@@ -17,7 +18,7 @@ export class GapService {
   ) {}
 
   async suggestAssessment(user: AuthUser, evidenceId: string) {
-    const history = await this.assessments.history(user.organizationId, evidenceId);
+    const history = await this.assessments.history(user, evidenceId);
     const latest = history[0];
     let model: string | null = process.env.OLLAMA_CHAT_MODEL ?? 'llama3.2:3b';
     let narrative = latest
@@ -58,29 +59,30 @@ export class GapService {
   }
 
   async analyze(user: AuthUser, locale: Locale, question?: string) {
+    const filters = await filtersFor(this.prisma, user);
     const now = new Date();
     const [controls, requests, expired] = await Promise.all([
       this.prisma.control.findMany({
         where: { organizationId: user.organizationId, status: 'ACTIVE' },
-        include: { evidence: { include: { evidence: true } } },
+        include: { evidence: { where: { evidence: filters.evidence }, include: { evidence: true } } },
       }),
       this.prisma.auditRequest.findMany({
-        where: { organizationId: user.organizationId, dueDate: { lt: now }, status: { not: 'ACCEPTED' } },
+        where: { ...filters.request, dueDate: { lt: now }, status: { not: 'ACCEPTED' } },
         take: 50,
       }),
       this.prisma.evidence.findMany({
-        where: { organizationId: user.organizationId, deletedAt: null, validUntil: { lt: now } },
+        where: { ...filters.evidence, validUntil: { lt: now } },
         take: 50,
       }),
     ]);
     const findings = [
       ...controls
-        .filter((control) => !control.evidence.some((row) => row.evidence.status === 'APPROVED' && !row.evidence.deletedAt))
+        .filter((control) => !control.evidence.some((row) => row.evidence.status === 'APPROVED' && (!row.evidence.validFrom || row.evidence.validFrom <= now) && (!row.evidence.validUntil || row.evidence.validUntil >= now)))
         .map((control) => ({ type: 'UNSUPPORTED_REQUIREMENT', controlId: control.id, code: control.code, title: control.title })),
       ...requests.map((item) => ({ type: 'OVERDUE_REVIEW', requestId: item.id, title: item.evidenceNeeded })),
       ...expired.map((item) => ({ type: 'INSUFFICIENT_EVIDENCE', evidenceId: item.id, title: item.title })),
     ];
-    const rag = question ? await this.rag.ask(user.organizationId, question, undefined, locale) : { citations: [], sufficient: findings.length === 0, answer: '' };
+    const rag = question ? await this.rag.ask(user.organizationId, question, undefined, locale, user) : { citations: [], sufficient: findings.length === 0, answer: '' };
     const citations = (rag.citations ?? []).filter((citation) => citation.documentId && citation.excerpt);
     const modelAvailable = await this.ai.ping().catch(() => false);
     return this.prisma.gapAnalysis.create({
@@ -95,12 +97,12 @@ export class GapService {
     });
   }
 
-  list(organizationId: string) {
-    return this.prisma.gapAnalysis.findMany({ where: { organizationId }, orderBy: { createdAt: 'desc' }, take: 20 });
+  list(user: AuthUser) {
+    return this.prisma.gapAnalysis.findMany({ where: { organizationId: user.organizationId, createdById: user.id }, orderBy: { createdAt: 'desc' }, take: 20 });
   }
 
   async decide(user: AuthUser, id: string, accept: boolean) {
-    const row = await this.prisma.gapAnalysis.findFirst({ where: { id, organizationId: user.organizationId } });
+    const row = await this.prisma.gapAnalysis.findFirst({ where: { id, organizationId: user.organizationId, createdById: user.id } });
     if (!row) throw new NotFoundException('Gap analysis not found');
     return this.prisma.gapAnalysis.update({
       where: { id },

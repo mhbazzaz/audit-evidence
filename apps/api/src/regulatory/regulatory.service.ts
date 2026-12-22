@@ -68,12 +68,15 @@ export class RegulatoryService {
     });
   }
 
-  currentObligations(organizationId: string, asOf = new Date()) {
+  async currentObligations(organizationId: string, asOf = new Date()) {
+    const revisions = await this.prisma.regulatoryRevision.findMany({
+      where: { organizationId, status: 'APPROVED', effectiveAt: { lte: asOf } },
+      distinct: ['sourceId'],
+      orderBy: [{ effectiveAt: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }],
+      select: { id: true },
+    });
     return this.prisma.obligation.findMany({
-      where: {
-        superseded: false,
-        revision: { organizationId, status: 'APPROVED', effectiveAt: { lte: asOf } },
-      },
+      where: { revisionId: { in: revisions.map(row => row.id) }, superseded: false },
       include: { revision: true },
     });
   }
@@ -84,22 +87,21 @@ export class RegulatoryService {
       include: { obligations: true },
     });
     if (!revision) throw new NotFoundException('Regulatory revision not found');
-    await this.prisma.regulatoryRevision.update({ where: { id }, data: { status: 'APPROVED' } });
-    for (const obligation of revision.obligations) {
-      const ownerId = obligation.ownerId ?? user.id;
-      await this.prisma.regulatoryTask.upsert({
-        where: { obligationId_ownerId: { obligationId: obligation.id, ownerId } },
-        update: {},
-        create: { organizationId: user.organizationId, revisionId: revision.id, obligationId: obligation.id, ownerId },
+    await this.prisma.$transaction(async tx => {
+      const updated = await tx.regulatoryRevision.updateMany({
+        where: { id, status: { not: 'APPROVED' } }, data: { status: 'APPROVED' },
       });
-      await this.notifications.notify({
-        organizationId: user.organizationId,
-        userId: ownerId,
-        title: 'Regulatory obligation assigned',
-        body: obligation.code,
-        href: '/regulatory',
-      });
-    }
+      if (!updated.count) return;
+      for (const obligation of revision.obligations) {
+        const ownerId = obligation.ownerId ?? user.id;
+        await tx.user.findFirstOrThrow({ where: { id: ownerId, organizationId: user.organizationId } });
+        await tx.regulatoryTask.create({ data: { organizationId: user.organizationId, revisionId: id, obligationId: obligation.id, ownerId } });
+        await tx.notification.create({ data: {
+          organizationId: user.organizationId, userId: ownerId, title: 'Regulatory obligation assigned',
+          body: obligation.code, href: '/regulatory',
+        } });
+      }
+    });
     return this.prisma.regulatoryRevision.findFirst({ where: { id }, include: { source: true, obligations: true, tasks: true } });
   }
 }

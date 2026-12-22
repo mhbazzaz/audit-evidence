@@ -8,7 +8,7 @@ import { useAccess } from '../lib/useAccess';
 type Vendor = { id: string; code: string; name: string; status: string; criticality: string };
 
 export function VendorsPage() {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const access = useAccess();
   const client = useQueryClient();
   const [error, setError] = useState<unknown>(null);
@@ -30,7 +30,10 @@ export function VendorsPage() {
     <div>
       <PageHeader title={t('vendors')} scope={t('vendorsScope')} />
       <ErrorText error={error} />
-      {token ? <p className="formula">{token}</p> : null}
+      {token ? <button type="button" onClick={async () => {
+        try { await navigator.clipboard.writeText(token); setToken(''); invite.reset(); }
+        catch (err) { setError(err); }
+      }}>{locale === 'fa' ? 'کپی کد دعوت' : 'Copy invitation code'}</button> : null}
       {access.can('vendor.manage') ? (
         <form className="panel form-grid" onSubmit={(event: FormEvent<HTMLFormElement>) => {
           event.preventDefault();
@@ -48,7 +51,7 @@ export function VendorsPage() {
             <td>{item.code}</td>
             <td>{item.name}</td>
             <td>{item.status}</td>
-            <td>{access.can('vendor.manage') ? <button type="button" onClick={() => invite.mutate(item.id)}>{t('inviteSupplier')}</button> : null}</td>
+            <td>{item.status !== 'OFFBOARDED' && access.can('vendor.manage') ? <button type="button" onClick={() => invite.mutate(item.id)}>{t('inviteSupplier')}</button> : null}</td>
           </tr>
         ))}
       </Table>

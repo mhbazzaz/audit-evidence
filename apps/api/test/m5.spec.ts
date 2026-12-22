@@ -18,8 +18,9 @@ describe('M5 integrity and reporting', () => {
     expect(verifyExportPackage({ manifest, digest, signature, bytesDigest: 'changed' }).state).toBe('invalid');
   });
 
-  it('builds a PDF snapshot from the same readiness figures', () => {
-    const pdf = simplePdf('Audit readiness report', ['Covered 8', 'Applicable 10', 'Readiness 80']);
+  it('builds a PDF snapshot from the same readiness figures', async () => {
+    const pdf = await simplePdf('Audit readiness report', ['Covered 8', 'Applicable 10', 'Readiness 80']);
+    expect((await simplePdf('گزارش آمادگی ممیزی', ['آمادگی\t80'])).length).toBeGreaterThan(1000);
     expect(pdf.subarray(0, 5).toString()).toBe('%PDF-');
   });
 });

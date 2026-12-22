@@ -1,3 +1,4 @@
+import { filtersFor } from '../access/filters';
 import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../common/prisma.service';
@@ -57,7 +58,7 @@ export class IntegrityService {
 
   async exportEvidence(user: AuthUser, evidenceId: string) {
     const evidence = await this.prisma.evidence.findFirst({
-      where: { id: evidenceId, organizationId: user.organizationId, deletedAt: null },
+      where: { id: evidenceId, ...(await filtersFor(this.prisma, user)).evidence },
       include: { currentSubmission: { include: { documents: true } } },
     });
     if (!evidence) throw new NotFoundException('Evidence not found');
@@ -66,7 +67,7 @@ export class IntegrityService {
       throw new BadRequestException('Mandatory retention is unavailable on this storage provider');
     }
     const documents = evidence.currentSubmission?.documents ?? [];
-    const contentDigest = sha256(documents.map((item) => item.checksum).sort().join('|') || evidence.id);
+    const contentDigest = await this.checkBytes(documents);
     const manifest = {
       version: 1,
       evidenceId: evidence.id,
@@ -80,7 +81,7 @@ export class IntegrityService {
     if (process.env.SIGNING_REQUIRED === 'true' && !signature) {
       throw new BadRequestException('Mandatory signing is unavailable');
     }
-    const status = signature ? 'VERIFIED' : 'UNVERIFIABLE';
+    const status = verifyExportPackage({ manifest, digest, signature, bytesDigest: contentDigest }).state.toUpperCase();
     const record = await this.prisma.integrityExport.create({
       data: {
         organizationId: user.organizationId,
@@ -104,38 +105,84 @@ export class IntegrityService {
     return { ...record, capabilities };
   }
 
-  async verify(organizationId: string, id: string, bytesDigest?: string) {
+  private async checkBytes(documents: { storageKey: string; checksum: string; sizeBytes: number }[]) {
+    if (!documents.length) throw new BadRequestException('No pinned files to verify');
+    const hashes: string[] = [];
+    for (const file of documents) {
+      const bytes = await this.storage.get(file.storageKey);
+      const digest = sha256(bytes);
+      if (digest !== file.checksum || bytes.length !== file.sizeBytes) {
+        throw new BadRequestException('Pinned file failed integrity check');
+      }
+      hashes.push(digest);
+    }
+    return sha256(hashes.sort().join('|'));
+  }
+
+  async verify(user: AuthUser, id: string, bytesDigest?: string) {
+    const { organizationId } = user;
     const record = await this.prisma.integrityExport.findFirst({ where: { id, organizationId } });
     if (!record) throw new NotFoundException('Export not found');
+    const submission = record.submissionId && await this.prisma.evidenceSubmission.findFirst({
+      where: { id: record.submissionId, organizationId, evidenceId: record.evidenceId, evidence: (await filtersFor(this.prisma, user)).evidence },
+      include: { documents: true },
+    });
+    if (!submission) throw new NotFoundException('Submission not found');
+    let actual: string;
+    try {
+      actual = await this.checkBytes(submission.documents);
+    } catch (error) {
+      return error instanceof BadRequestException ? { state: 'invalid', reason: error.message } : { state: 'unverifiable', reason: 'File unavailable' };
+    }
+    if (bytesDigest !== undefined && bytesDigest !== actual) return { state: 'invalid', reason: 'Content mismatch' };
     return verifyExportPackage({
       manifest: record.manifest,
       digest: record.digest,
       signature: record.signature,
-      bytesDigest,
+      bytesDigest: actual,
     });
   }
 
   verifyOffline(body: { manifest: unknown; digest: string; signature?: string; publicPem?: string; bytesDigest?: string }) {
-    return verifyExportPackage(body);
+    if (!body.bytesDigest) return { state: 'unverifiable', reason: 'Content digest required' };
+    return verifyExportPackage({ ...body, publicPem: undefined });
   }
 
   async purge(user: AuthUser, dryRun = true) {
-    const holds = await this.prisma.legalHold.findMany({
-      where: { organizationId: user.organizationId, releasedAt: null },
-    });
-    const held = new Set(holds.map((item) => item.resourceId));
-    const expired = await this.prisma.evidence.findMany({
-      where: { organizationId: user.organizationId, deletedAt: { not: null } },
-      select: { id: true },
-    });
-    const blocked = expired.filter((item) => held.has(item.id));
-    const eligible = expired.filter((item) => !held.has(item.id));
-    if (!dryRun) {
-      for (const item of eligible) {
-        await this.record({ organizationId: user.organizationId, resourceType: 'evidence', resourceId: item.id, action: 'PURGE', actorId: user.id });
-      }
+    const days = Number(process.env.EVIDENCE_RETENTION_DAYS);
+    if (!Number.isSafeInteger(days) || days < 1 || days > 36500) {
+      throw new BadRequestException('Configure EVIDENCE_RETENTION_DAYS before purge');
     }
-    return { dryRun, held: blocked.map((item) => item.id), eligible: eligible.map((item) => item.id), capabilities: await this.storage.capabilities() };
+    const cutoff = new Date(Date.now() - days * 86400000);
+    const { organizationId } = user;
+    const visible = (await filtersFor(this.prisma, user)).evidence;
+    return this.prisma.$transaction(async tx => {
+      await tx.$executeRaw`LOCK TABLE "LegalHold" IN SHARE MODE`;
+      const holds = await tx.legalHold.findMany({ where: { organizationId, releasedAt: null } });
+      const held = new Set(holds.map(row => row.resourceId));
+      const rows = await tx.evidence.findMany({
+        where: { ...visible, deletedAt: { lte: cutoff } },
+        select: { id: true, documents: { select: { documentId: true } }, submissions: { select: { id: true } } },
+      });
+      const eligible: string[] = [], blocked: string[] = [], retained: string[] = [];
+      for (const row of rows) {
+        if (held.has(row.id) || row.documents.some(d => held.has(d.documentId)) || row.submissions.some(s => held.has(s.id))) {
+          blocked.push(row.id);
+          continue;
+        }
+        // Document objects have independent retention and may be shared across evidence.
+        if (row.documents.length || row.submissions.length) {
+          retained.push(row.id);
+          continue;
+        }
+        eligible.push(row.id);
+        if (!dryRun) {
+          await tx.evidence.delete({ where: { id: row.id, organizationId, deletedAt: { lte: cutoff }, documents: { none: {} }, submissions: { none: {} } } });
+          await tx.custodyEvent.create({ data: { organizationId, resourceType: 'evidence', resourceId: row.id, action: 'PURGE', actorId: user.id } });
+        }
+      }
+      return { dryRun, held: blocked, retained, eligible, purged: dryRun ? [] : eligible };
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
   }
 
   capabilities() {

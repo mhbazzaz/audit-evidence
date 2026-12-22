@@ -66,6 +66,23 @@ export class MonitoringService {
     });
   }
 
+  async tick(organizationId: string) {
+    const actor = await this.prisma.user.findFirst({
+      where: { organizationId, roles: { some: { role: { permissions: { some: { permission: { code: 'controltest.manage' } } } } } } },
+      orderBy: { id: 'asc' },
+    });
+    if (!actor) return;
+    const rules = await this.prisma.controlTestRule.findMany({
+      where: { organizationId, active: true },
+      include: { runs: { orderBy: { executedAt: 'desc' }, take: 1 } },
+    });
+    for (const rule of rules) {
+      const hours = new Map([['HOURLY', 1], ['DAILY', 24], ['WEEKLY', 168]]).get(rule.frequency.toUpperCase());
+      if (!hours || (rule.runs[0] && Date.now() - rule.runs[0].executedAt.getTime() < hours * 3600000)) continue;
+      await this.execute({ ...actor, permissions: ['controltest.manage'], roles: [] }, rule.id);
+    }
+  }
+
   async simulate(user: AuthUser, id: string) {
     return this.evaluate(user, id, true);
   }
@@ -100,6 +117,7 @@ export class MonitoringService {
 
   private async evaluate(user: AuthUser, id: string, dryRun: boolean) {
     const rule = await this.requireRule(user.organizationId, id);
+    if (!rule.active && !dryRun) throw new BadRequestException("Inactive rule");
     const evaluation = await this.compute(user.organizationId, rule);
     const exception = await this.prisma.controlException.findFirst({
       where: { organizationId: user.organizationId, ruleId: rule.id },
@@ -158,12 +176,18 @@ export class MonitoringService {
       const current = links.some((item) => isApprovedAndCurrent(item.evidence.status, item.evidence.validUntil, new Date(), item.evidence.validFrom));
       return evaluateFreshEvidence(current);
     }
-    const artifact = await this.prisma.collectionArtifact.findFirst({
+    if (!rule.adapterCode) return { result: 'UNKNOWN', denominator: 0, reason: 'Missing source' };
+    const now = new Date();
+    const latest = await this.prisma.collectionRun.findFirst({
+      where: { organizationId, connector: { adapterCode: rule.adapterCode, enabled: true, fixtureMode: false, disconnectedAt: null } },
+      orderBy: { startedAt: 'desc' },
+    });
+    const artifact = latest?.status === 'SUCCEEDED' && await this.prisma.collectionArtifact.findFirst({
       where: {
-        organizationId,
-        ...(rule.adapterCode ? { connector: { adapterCode: rule.adapterCode } } : {}),
+        organizationId, runId: latest.id, connector: { freshnessDeadline: { gt: now } },
+        sourceTimestamp: { gte: new Date(now.getTime() - 86400000), lte: now },
       },
-      orderBy: { collectedAt: 'desc' },
+      orderBy: { sourceTimestamp: 'desc' },
     });
     if (!artifact) {
       if (rule.evaluator === 'PRIVILEGED_MFA') return evaluatePrivilegedMfa(null);

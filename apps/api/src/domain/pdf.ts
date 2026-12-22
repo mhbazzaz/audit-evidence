@@ -1,24 +1,24 @@
+import PDFDocument from 'pdfkit';
+
 export function simplePdf(title: string, lines: string[]) {
-  const text = [title, ...lines].map((line) => line.replace(/[()\\]/g, ' ')).join(' | ');
-  const stream = `BT /F1 12 Tf 50 750 Td (${text.slice(0, 180)}) Tj ET`;
-  const objects = [
-    '1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj',
-    '2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj',
-    '3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >> endobj',
-    `4 0 obj << /Length ${stream.length} >> stream\n${stream}\nendstream endobj`,
-    '5 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj',
-  ];
-  let offset = 9;
-  const xref = ['0000000000 65535 f '];
-  const body = objects
-    .map((object) => {
-      const current = offset;
-      offset += object.length + 1;
-      xref.push(`${String(current).padStart(10, '0')} 00000 n `);
-      return object;
-    })
-    .join('\n');
-  return Buffer.from(`%PDF-1.4\n${body}\nxref\n0 6\n${xref.join('\n')}\ntrailer << /Size 6 /Root 1 0 R >>\nstartxref\n${offset}\n%%EOF`);
+  return new Promise<Buffer>((resolve, reject) => {
+    const doc = new PDFDocument({ size: 'A4', margin: 56 });
+    const chunks: Buffer[] = [];
+    doc.on('data', chunk => chunks.push(chunk));
+    doc.on('error', reject);
+    doc.on('end', () => resolve(Buffer.concat(chunks)));
+    const rtl = /[\u0600-\u06ff]/.test(title);
+    const font = rtl ? require.resolve('@fontsource/vazirmatn/files/vazirmatn-arabic-400-normal.woff') : 'Helvetica';
+    const align = rtl ? 'right' : 'left';
+    doc.font(font).fontSize(22).fillColor('#16334a').text(title, { align }).moveDown();
+    for (const line of lines) {
+      const [label, value] = line.split('\t');
+      doc.font(font).fontSize(13).fillColor('#385969').text(label, { align });
+      if (value) doc.font('Helvetica').fontSize(17).fillColor('#16334a').text(value, { align });
+      doc.moveDown();
+    }
+    doc.end();
+  });
 }
 
 export function simpleDocx(title: string, lines: string[]) {
@@ -27,7 +27,7 @@ export function simpleDocx(title: string, lines: string[]) {
 <w:p><w:r><w:t>${escapeXml(title)}</w:t></w:r></w:p>
 ${lines.map((line) => `<w:p><w:r><w:t>${escapeXml(line)}</w:t></w:r></w:p>`).join('')}
 </w:body></w:document>`;
-  return document;
+  return /[\u0600-\u06ff]/.test(title) ? document.replaceAll('<w:p>', '<w:p><w:pPr><w:bidi/></w:pPr>') : document;
 }
 
 function escapeXml(value: string) {

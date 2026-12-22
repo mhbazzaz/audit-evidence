@@ -86,7 +86,7 @@ export class CollectionService {
     const connector = await this.requireConnector(user.organizationId, id);
     const adapter = adapterByCode(connector.adapterCode)!;
     return adapter.test({
-      fixtureMode: connector.fixtureMode,
+      organizationId: connector.organizationId, fixtureMode: connector.fixtureMode,
       destinations: connector.destinations as string[],
       credentialRef: connector.credentialRef,
     });
@@ -182,20 +182,22 @@ export class CollectionService {
     });
     try {
       let cursor = connector.cursor;
+      const records: import('./adapters').AdapterRecord[] = [];
       let pages = 0;
       let complete = false;
       while (!complete) {
         const page = await adapter.collect(
           {
-            fixtureMode: connector.fixtureMode,
+            organizationId: connector.organizationId, fixtureMode: connector.fixtureMode,
             destinations: connector.destinations as string[],
             credentialRef: connector.credentialRef,
           },
           cursor,
         );
-        pages += 1;
+        if (++pages > 100 || (!page.complete && !page.nextCursor)) throw new BadRequestException('Invalid pagination');
         for (const record of page.records) {
-          await this.storeArtifact(user, connector.id, run.id, adapter.version, record);
+          if (records.length >= 1000) throw new BadRequestException('Collection batch exceeds 1000 records');
+          records.push(record);
         }
         cursor = page.nextCursor;
         complete = page.complete;
@@ -207,25 +209,23 @@ export class CollectionService {
           return this.getRun(user.organizationId, run.id);
         }
       }
-      await this.prisma.connectorInstance.update({
-        where: { id: connector.id },
-        data: {
-          cursor: null,
-          lastSuccessAt: new Date(),
-          freshnessDeadline: new Date(Date.now() + 24 * 60 * 60 * 1000),
-          lastError: null,
-        },
-      });
-      await this.prisma.collectionRun.update({
-        where: { id: run.id },
-        data: { status: 'SUCCEEDED', pages, cursorAfter: null, finishedAt: new Date() },
-      });
+      await this.prisma.$transaction(async tx => {
+        await tx.collectionRun.update({
+          where: { id: run.id, status: 'RUNNING' },
+          data: { status: 'SUCCEEDED', pages, cursorAfter: cursor, finishedAt: new Date() },
+        });
+        await tx.connectorInstance.update({
+          where: { id: connector.id, enabled: true, disconnectedAt: null, updatedAt: connector.updatedAt },
+          data: { cursor, lastSuccessAt: new Date(), freshnessDeadline: new Date(Date.now() + 86400000), lastError: null },
+        });
+        for (const record of records) await this.storeArtifact(tx, user, connector.id, run.id, adapter.version, record, connector.fixtureMode);
+      }, { timeout: 60000 });
       return this.getRun(user.organizationId, run.id);
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Collection failed';
       await this.prisma.connectorInstance.update({ where: { id: connector.id }, data: { lastError: message } });
-      await this.prisma.collectionRun.update({
-        where: { id: run.id },
+      await this.prisma.collectionRun.updateMany({
+        where: { id: run.id, status: 'RUNNING' },
         data: { status: 'FAILED', error: message, finishedAt: new Date() },
       });
       return this.getRun(user.organizationId, run.id);
@@ -235,7 +235,7 @@ export class CollectionService {
   async cancel(user: AuthUser, id: string) {
     const run = await this.getRun(user.organizationId, id);
     if (run.status !== 'RUNNING' && run.status !== 'QUEUED') return run;
-    return this.prisma.collectionRun.update({ where: { id }, data: { status: 'CANCELLED', finishedAt: new Date() } });
+    return this.prisma.collectionRun.update({ where: { id, status: run.status }, data: { status: 'CANCELLED', finishedAt: new Date() } });
   }
 
   async tick(organizationId: string) {
@@ -243,33 +243,37 @@ export class CollectionService {
       where: { organizationId, enabled: true, nextRunAt: { lte: new Date() } },
       include: { connector: true },
     });
-    const owner = await this.prisma.user.findFirst({ where: { organizationId } });
-    if (!owner) return { ran: 0 };
+
     let ran = 0;
     for (const schedule of due) {
       if (!schedule.connector.enabled) continue;
+      const owner = await this.prisma.user.findFirst({ where: { organizationId, id: schedule.connector.ownerId } });
+      if (!owner) continue;
+      const claim = await this.prisma.collectionSchedule.updateMany({
+        where: { id: schedule.id, enabled: true, nextRunAt: schedule.nextRunAt },
+        data: { nextRunAt: new Date(Date.now() + schedule.intervalHours * 3600000) },
+      });
+      if (!claim.count) continue;
       await this.run(
         { id: owner.id, organizationId, email: owner.email, displayName: owner.displayName, permissions: [], roles: [] },
         schedule.connectorId,
       );
-      await this.prisma.collectionSchedule.update({
-        where: { id: schedule.id },
-        data: { nextRunAt: new Date(Date.now() + schedule.intervalHours * 60 * 60 * 1000) },
-      });
       ran += 1;
     }
     return { ran };
   }
 
   private async storeArtifact(
+    tx: Prisma.TransactionClient,
     user: AuthUser,
     connectorId: string,
     runId: string,
     adapterVersion: string,
     record: { source: string; sourceRevision: string; sourceTimestamp: string; title: string; payload: Record<string, unknown> },
+    fixture: boolean,
   ) {
     const checksum = checksumPayload(record.payload);
-    const existing = await this.prisma.collectionArtifact.findUnique({
+    const existing = await tx.collectionArtifact.findUnique({
       where: {
         organizationId_connectorId_source_sourceRevision: {
           organizationId: user.organizationId,
@@ -280,13 +284,14 @@ export class CollectionService {
       },
     });
     if (existing) {
-      await this.prisma.collectionArtifact.update({
+      if (existing.checksum !== checksum) throw new BadRequestException("Source revision changed");
+      await tx.collectionArtifact.update({
         where: { id: existing.id },
         data: { runId, reusedBytes: true, collectedAt: new Date() },
       });
       return existing;
     }
-    const evidence = await this.prisma.evidence.create({
+    const evidence = fixture ? null : await tx.evidence.create({
       data: {
         organizationId: user.organizationId,
         title: record.title,
@@ -296,7 +301,7 @@ export class CollectionService {
         history: { create: { toStatus: 'DRAFT', comment: 'Collected draft requires approval' } },
       },
     });
-    return this.prisma.collectionArtifact.create({
+    return tx.collectionArtifact.create({
       data: {
         organizationId: user.organizationId,
         connectorId,
@@ -307,7 +312,7 @@ export class CollectionService {
         checksum,
         adapterVersion,
         payload: record.payload as Prisma.InputJsonValue,
-        evidenceId: evidence.id,
+        evidenceId: evidence?.id,
       },
     });
   }

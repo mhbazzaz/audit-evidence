@@ -17,6 +17,7 @@ export type AdapterPage = {
 };
 
 export type AdapterConfig = {
+  organizationId?: string;
   fixtureMode: boolean;
   destinations: string[];
   credentialRef: string;
@@ -81,14 +82,14 @@ function adapter(code: string, name: string, batch: AdapterBatch, evidence: stri
     async test(config) {
       this.validate(config);
       if (!config.fixtureMode) {
-        return { ok: false, health: 'Live connector is disabled until an approved endpoint is configured' };
+        await readFeed(code, config, null); return { ok: true, health: 'Feed reachable' };
       }
       return { ok: true, health: 'Fixture adapter healthy' };
     },
     async collect(config, cursor) {
       this.validate(config);
       if (!config.fixtureMode) {
-        throw new Error('Live collection is unavailable for this adapter');
+        return readFeed(code, config, cursor);
       }
       const records = FIXTURES[code] ?? [];
       const pageSize = 1;
@@ -142,4 +143,34 @@ export function fixtureCatalog() {
     evidence: item.evidence,
     liveVerification: 'pending',
   }));
+}
+
+// Deployment-owned bindings keep credentials and destination selection together.
+async function readFeed(code: string, config: AdapterConfig, cursor: string | null): Promise<AdapterPage> {
+  const bindings = JSON.parse(process.env.EVIDENCE_FEEDS ?? '{}') as Record<string, { organizationId: string; adapter: string; url: string; tokenEnv: string }>;
+  const binding = bindings[config.credentialRef];
+  if (!config.organizationId || !binding || binding.organizationId !== config.organizationId || binding.adapter !== code || binding.url !== config.destinations[0] || config.destinations.length !== 1) {
+    throw new Error('Live collection is unavailable without an approved binding');
+  }
+  const url = new URL(binding.url);
+  const token = process.env[binding.tokenEnv];
+  if (!token || url.protocol !== 'https:' || url.username || url.password) throw new Error('Invalid feed configuration');
+  if (cursor) url.searchParams.set('cursor', cursor);
+  const response = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(15000), headers: { Authorization: 'Bearer ' + token } });
+  if (!response.ok || !response.body) throw new Error('Feed unavailable');
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of response.body) {
+    size += chunk.length;
+    if (size > 1024 * 1024) throw new Error('Feed page too large');
+    chunks.push(Buffer.from(chunk));
+  }
+  const data = JSON.parse(Buffer.concat(chunks).toString()) as AdapterPage;
+  if (!Array.isArray(data.records) || typeof data.complete !== 'boolean' ||
+      (data.nextCursor !== null && typeof data.nextCursor !== 'string') ||
+      data.records.some(row => ![row.source, row.sourceRevision, row.title].every(x => typeof x === 'string' && x.trim()) ||
+        !Number.isFinite(Date.parse(row.sourceTimestamp)) || !row.payload || typeof row.payload !== 'object' || Array.isArray(row.payload))) {
+    throw new Error('Invalid feed page');
+  }
+  return data;
 }

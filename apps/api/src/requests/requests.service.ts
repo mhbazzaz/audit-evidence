@@ -1,3 +1,4 @@
+import { filtersFor } from '../access/filters';
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { RequestStatus } from '@prisma/client';
 import { PrismaService } from '../common/prisma.service';
@@ -21,7 +22,7 @@ export class RequestsService {
     const { page, pageSize, skip, take } = parsePage(query);
     const manager = user.permissions.includes('audit.update') || user.permissions.includes('admin.manage');
     const where = {
-      organizationId: user.organizationId,
+      ...(await filtersFor(this.prisma, user)).request,
       ...(manager && query.mine !== 'true' ? {} : { ownerId: user.id }),
     };
     const [rows, total] = await Promise.all([
@@ -39,13 +40,13 @@ export class RequestsService {
 
   async get(user: AuthUser, id: string) {
     const request = await this.prisma.auditRequest.findFirst({
-      where: { id, organizationId: user.organizationId },
+      where: { id, ...(await filtersFor(this.prisma, user)).request },
       include: {
         audit: true,
         control: true,
         owner: true,
         comments: { orderBy: { createdAt: 'asc' } },
-        responses: { include: { documents: { include: { evidence: true } } }, orderBy: { revision: 'desc' } },
+        responses: { include: { documents: { where: { evidence: (await filtersFor(this.prisma, user)).evidence }, include: { evidence: true } } }, orderBy: { revision: 'desc' } },
         extensions: { orderBy: { createdAt: 'desc' } },
         timeline: { orderBy: { createdAt: 'asc' } },
       },
@@ -68,7 +69,7 @@ export class RequestsService {
     const evidenceIds = body.evidenceIds ?? [];
     if (evidenceIds.length) {
       const count = await this.prisma.evidence.count({
-        where: { id: { in: evidenceIds }, organizationId: user.organizationId, deletedAt: null },
+        where: { id: { in: evidenceIds }, ...(await filtersFor(this.prisma, user)).evidence },
       });
       if (count !== evidenceIds.length) throw new NotFoundException('Evidence not found');
     }
@@ -237,7 +238,7 @@ export class RequestsService {
   }
 
   private async requireOwnerOrManager(user: AuthUser, id: string) {
-    const request = await this.prisma.auditRequest.findFirst({ where: { id, organizationId: user.organizationId } });
+    const request = await this.prisma.auditRequest.findFirst({ where: { id, ...(await filtersFor(this.prisma, user)).request } });
     if (!request) throw new NotFoundException('Audit request not found');
     this.assertVisible(user, request);
     if (request.ownerId !== user.id && !this.isManager(user)) {

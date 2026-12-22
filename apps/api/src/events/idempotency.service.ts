@@ -15,37 +15,25 @@ export class IdempotencyService {
     organizationId: string,
     key: string | undefined,
     body: unknown,
-    run: () => Promise<T>,
+    run: (tx?: Prisma.TransactionClient) => Promise<T>,
   ): Promise<T> {
     if (!key) return run();
     const digest = this.digest(body);
-    const existing = await this.prisma.idempotencyRecord.findUnique({
-      where: { organizationId_key: { organizationId, key } },
-    });
-    if (existing) {
-      if (existing.digest !== digest) throw new ConflictException('Idempotency key reused with a different body');
-      return existing.response as T;
-    }
-    const response = await run();
-    try {
-      await this.prisma.idempotencyRecord.create({
-        data: {
-          organizationId,
-          key,
-          digest,
-          response: response as Prisma.InputJsonValue,
-        },
+    return this.prisma.$transaction(async tx => {
+      const where = { organizationId_key: { organizationId, key } };
+      // The unique key serializes concurrent callers. Rollback releases the reservation.
+      const claim = await tx.idempotencyRecord.createMany({
+        data: [{ organizationId, key, digest, response: Prisma.JsonNull }],
+        skipDuplicates: true,
       });
-    } catch (error) {
-      const raced = await this.prisma.idempotencyRecord.findUnique({
-        where: { organizationId_key: { organizationId, key } },
-      });
-      if (raced) {
-        if (raced.digest !== digest) throw new ConflictException('Idempotency key reused with a different body');
-        return raced.response as T;
+      if (!claim.count) {
+        const existing = await tx.idempotencyRecord.findUniqueOrThrow({ where });
+        if (existing.digest !== digest) throw new ConflictException('Idempotency key reused with a different body');
+        return existing.response as T;
       }
-      throw error;
-    }
-    return response;
+      const result = await run(tx);
+      await tx.idempotencyRecord.update({ where, data: { response: result as Prisma.InputJsonValue } });
+      return result;
+    });
   }
 }

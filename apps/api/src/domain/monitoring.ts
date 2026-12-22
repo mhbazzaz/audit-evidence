@@ -10,7 +10,7 @@ export function evaluatePrivilegedMfa(input: { privilegedTotal?: number; privile
   if (!input || input.privilegedTotal === undefined || input.privilegedEnrolled === undefined) {
     return { result: 'UNKNOWN', denominator: 0, reason: 'Privileged MFA inputs are missing' };
   }
-  if (input.privilegedTotal <= 0) return { result: 'UNKNOWN', denominator: 0, reason: 'No privileged accounts were observed' };
+  if (!Number.isSafeInteger(input.privilegedTotal) || !Number.isSafeInteger(input.privilegedEnrolled) || input.privilegedEnrolled < 0 || input.privilegedEnrolled > input.privilegedTotal || input.privilegedTotal <= 0) return { result: 'UNKNOWN', denominator: 0, reason: 'No privileged accounts were observed' };
   if (input.privilegedEnrolled < input.privilegedTotal) {
     return { result: 'FAIL', denominator: input.privilegedTotal, reason: 'A privileged account is not enrolled in MFA' };
   }
@@ -18,14 +18,14 @@ export function evaluatePrivilegedMfa(input: { privilegedTotal?: number; privile
 }
 
 export function evaluateBackup(input: { criticalSucceeded?: boolean } | null): Evaluation {
-  if (!input || input.criticalSucceeded === undefined) return { result: 'UNKNOWN', denominator: 0, reason: 'Backup inputs are missing' };
+  if (!input || typeof input.criticalSucceeded !== "boolean") return { result: 'UNKNOWN', denominator: 0, reason: 'Backup inputs are missing' };
   return input.criticalSucceeded
     ? { result: 'PASS', denominator: 1, reason: 'Required critical jobs succeeded' }
     : { result: 'FAIL', denominator: 1, reason: 'A required critical backup job failed' };
 }
 
 export function evaluateVulnerability(input: { slaBreaches?: number } | null): Evaluation {
-  if (!input || input.slaBreaches === undefined) return { result: 'UNKNOWN', denominator: 0, reason: 'Vulnerability inputs are missing' };
+  if (!input || input.slaBreaches === undefined || !Number.isSafeInteger(input.slaBreaches) || input.slaBreaches < 0) return { result: 'UNKNOWN', denominator: 0, reason: 'Vulnerability inputs are missing' };
   return input.slaBreaches > 0
     ? { result: 'FAIL', denominator: input.slaBreaches, reason: 'A critical issue is beyond its SLA' }
     : { result: 'PASS', denominator: 1, reason: 'No unresolved critical issue is beyond its SLA' };

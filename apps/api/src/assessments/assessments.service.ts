@@ -1,3 +1,4 @@
+import { filtersFor } from '../access/filters';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../common/prisma.service';
 import { AuthUser } from '../auth/auth.types';
@@ -14,8 +15,9 @@ export class AssessmentsService {
     });
   }
 
-  async history(organizationId: string, evidenceId: string) {
-    await this.requireEvidence(organizationId, evidenceId);
+  async history(user: AuthUser, evidenceId: string) {
+    const { organizationId } = user;
+    await this.requireEvidence(user, evidenceId);
     return this.prisma.evidenceAssessment.findMany({
       where: { organizationId, evidenceId },
       include: { rubric: true },
@@ -25,7 +27,7 @@ export class AssessmentsService {
 
   async assess(user: AuthUser, evidenceId: string, override?: { scores?: Record<string, DimensionScore>; reason?: string }) {
     const evidence = await this.prisma.evidence.findFirst({
-      where: { id: evidenceId, organizationId: user.organizationId, deletedAt: null },
+      where: { id: evidenceId, ...(await filtersFor(this.prisma, user)).evidence },
       include: {
         documents: { include: { document: true } },
         controls: true,
@@ -68,9 +70,9 @@ export class AssessmentsService {
     });
   }
 
-  private async requireEvidence(organizationId: string, evidenceId: string) {
+  private async requireEvidence(user: AuthUser, evidenceId: string) {
     const evidence = await this.prisma.evidence.findFirst({
-      where: { id: evidenceId, organizationId, deletedAt: null },
+      where: { id: evidenceId, ...(await filtersFor(this.prisma, user)).evidence },
     });
     if (!evidence) throw new NotFoundException('Evidence not found');
   }

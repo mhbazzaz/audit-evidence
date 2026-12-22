@@ -90,23 +90,23 @@ export class VendorsService {
 
   async tick(organizationId: string) {
     const expired = await this.prisma.vendor.findMany({
-      where: { organizationId, certificateExpiresAt: { lte: new Date() }, status: { not: 'REASSESS' } },
+      where: { organizationId, certificateExpiresAt: { lte: new Date() }, status: { notIn: ['OFFBOARDED', 'REASSESS'] } },
     });
     for (const vendor of expired) {
-      await this.prisma.vendor.update({ where: { id: vendor.id }, data: { status: 'REASSESS' } });
+      await this.prisma.vendor.updateMany({ where: { id: vendor.id, status: vendor.status, certificateExpiresAt: vendor.certificateExpiresAt }, data: { status: 'REASSESS' } });
     }
     return { reassess: expired.length };
   }
 
   private async requireVendor(organizationId: string, id: string) {
-    const vendor = await this.prisma.vendor.findFirst({ where: { id, organizationId } });
+    const vendor = await this.prisma.vendor.findFirst({ where: { id, organizationId, status: { not: "OFFBOARDED" } } });
     if (!vendor) throw new NotFoundException('Vendor not found');
     return vendor;
   }
 
   private async requireInvitation(token: string) {
     const invitation = await this.prisma.vendorInvitation.findUnique({
-      where: { tokenHash: createHash('sha256').update(token).digest('hex') },
+      where: { vendor: { status: { not: "OFFBOARDED" } }, tokenHash: createHash('sha256').update(token).digest('hex') },
     });
     if (!invitation || invitation.revokedAt || invitation.expiresAt.getTime() <= Date.now()) {
       throw new ForbiddenException('Supplier invitation is invalid');

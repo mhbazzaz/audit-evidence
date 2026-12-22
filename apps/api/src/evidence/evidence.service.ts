@@ -1,3 +1,4 @@
+import { filtersFor } from '../access/filters';
 import { requireReferences } from '../common/references';
 import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { EvidenceStatus, Prisma } from '@prisma/client';
@@ -39,7 +40,7 @@ export class EvidenceService {
     user?: AuthUser,
   ) {
     const { page, pageSize, skip, take } = parsePage(query);
-    const scoped = user && this.scope ? this.scope.recordWhere(await this.scope.resolve(user)) : { organizationId };
+    const scoped = user && this.scope ? (await filtersFor(this.prisma, user)).evidence : { organizationId };
     const where = {
       ...scoped,
       deletedAt: null,
@@ -72,7 +73,7 @@ export class EvidenceService {
   }
 
   async get(organizationId: string, id: string, user?: AuthUser) {
-    const scoped = user && this.scope ? this.scope.recordWhere(await this.scope.resolve(user)) : { organizationId };
+    const scoped = user && this.scope ? (await filtersFor(this.prisma, user)).evidence : { organizationId };
     const evidence = await this.prisma.evidence.findFirst({
       where: { id, deletedAt: null, ...scoped },
       include: {
@@ -147,7 +148,7 @@ export class EvidenceService {
       },
     });
     if (!pinned) throw new NotFoundException('Version not found');
-    return this.documents.downloadVersion(organizationId, documentVersionId);
+    return this.documents.downloadVersion(organizationId, documentVersionId, user);
   }
 
   async create(
@@ -165,8 +166,9 @@ export class EvidenceService {
     await requireReferences(body.controlIds ?? [], ids =>
       this.prisma.control.count({ where: { id: { in: ids }, organizationId: user.organizationId } }),
     );
+    const documentFilter = this.scope ? (await filtersFor(this.prisma, user)).document : { organizationId: user.organizationId, deletedAt: null };
     await requireReferences(body.documentIds ?? [], ids =>
-      this.prisma.document.count({ where: { id: { in: ids }, organizationId: user.organizationId, deletedAt: null } }),
+      this.prisma.document.count({ where: { id: { in: ids }, ...documentFilter } }),
     );
     const unitId = this.scope ? await this.scope.defaultUnitId(user) : user.primaryUnitId ?? null;
     const evidence = await this.prisma.evidence.create({
@@ -234,7 +236,7 @@ export class EvidenceService {
   async attachDocument(user: AuthUser, id: string, documentId: string) {
     const current = await this.requireEditable(user.organizationId, id, user);
     const document = await this.prisma.document.findFirst({
-      where: { id: documentId, organizationId: user.organizationId, deletedAt: null },
+      where: { id: documentId, ...(await filtersFor(this.prisma, user)).document },
     });
     if (!document) throw new NotFoundException('Document not found');
     await this.prisma.evidenceDocument.upsert({
@@ -245,7 +247,7 @@ export class EvidenceService {
     return this.get(user.organizationId, id, user);
   }
 
-  async submit(user: AuthUser, id: string, ip?: string) {
+  async submit(user: AuthUser, id: string, ip?: string, transaction?: Prisma.TransactionClient) {
     const current = await this.get(user.organizationId, id, user);
     const check = canSubmit({
       status: current.status,
@@ -254,7 +256,7 @@ export class EvidenceService {
     });
     if (!check.ok) throw new BadRequestException(check.reason);
     assertTransition(current.status, 'SUBMITTED');
-    await this.prisma.$transaction(async tx => {
+    const write = async (tx: Prisma.TransactionClient) => {
       await this.lockEvidence(tx, user.organizationId, id);
       const submission = await this.pinSubmission(tx, user, id);
       await this.transition(tx, user, id, 'DRAFT', 'SUBMITTED', 'Submitted for review');
@@ -271,50 +273,26 @@ export class EvidenceService {
           revision: submission.revision,
           actorId: user.id,
           type: 'evidence.submitted',
-          payload: { evidenceId: id, submissionId: submission.id },
+          payload: { evidenceId: id, ip: ip ?? null, ownerId: current.ownerId, submissionId: submission.id },
         });
       }
-    });
-    await this.workflows.start({
-      organizationId: user.organizationId,
-      type: 'evidence-approval',
-      businessKey: id,
-      payload: { evidenceId: id },
-    });
-    await this.auditLog.record({
-      organizationId: user.organizationId,
-      actorId: user.id,
-      action: 'evidence.submit',
-      resource: 'evidence',
-      resourceId: id,
-      ip,
-    });
-    const reviewers = await this.prisma.user.findMany({
-      where: {
-        organizationId: user.organizationId,
-        roles: { some: { role: { permissions: { some: { permission: { code: 'evidence.approve' } } } } } },
-      },
-    });
-    for (const reviewer of reviewers) {
-      await this.notifications.notify({
-        organizationId: user.organizationId,
-        userId: reviewer.id,
-        title: 'Evidence ready for review',
-        body: current.title,
-        href: `/evidence/${id}`,
-      });
+    };
+    if (transaction) {
+      await write(transaction);
+      return current;
     }
+    await this.prisma.$transaction(write);
     return this.get(user.organizationId, id, user);
   }
 
-  async approve(user: AuthUser, id: string, comment?: string, ip?: string) {
+  async approve(user: AuthUser, id: string, comment?: string, ip?: string, transaction?: Prisma.TransactionClient) {
     const current = await this.get(user.organizationId, id, user);
     if (current.status !== 'UNDER_REVIEW') throw new BadRequestException('Evidence is not under review');
     await assertIndependentReview(this.prisma, user, {
       ownerId: current.ownerId,
       submittedById: current.currentSubmission?.submittedById,
     });
-    await this.prisma.$transaction(async tx => {
+    const write = async (tx: Prisma.TransactionClient) => {
       await this.transition(tx, user, id, 'UNDER_REVIEW', 'APPROVED', comment ?? 'Approved', comment);
       await this.recordReview(tx, user, current.currentSubmissionId, 'APPROVED', comment ?? 'Approved');
       if (this.outbox) {
@@ -325,37 +303,19 @@ export class EvidenceService {
           revision: current.currentSubmission?.revision ?? 1,
           actorId: user.id,
           type: 'evidence.approved',
-          payload: { evidenceId: id, submissionId: current.currentSubmissionId },
+          payload: { evidenceId: id, ip: ip ?? null, ownerId: current.ownerId, submissionId: current.currentSubmissionId },
         });
       }
-    });
-    await this.workflows.advance({
-      organizationId: user.organizationId,
-      type: 'evidence-approval',
-      businessKey: id,
-      event: 'approve',
-    });
-    await this.notifications.notify({
-      organizationId: user.organizationId,
-      userId: current.ownerId,
-      title: 'Evidence approved',
-      body: current.title,
-      href: `/evidence/${id}`,
-    });
-    await this.auditLog.record({
-      organizationId: user.organizationId,
-      actorId: user.id,
-      action: 'evidence.approve',
-      resource: 'evidence',
-      resourceId: id,
-      ip,
-      before: { status: current.status, submissionId: current.currentSubmissionId },
-      after: { status: 'APPROVED', submissionId: current.currentSubmissionId },
-    });
+    };
+    if (transaction) {
+      await write(transaction);
+      return current;
+    }
+    await this.prisma.$transaction(write);
     return this.get(user.organizationId, id, user);
   }
 
-  async reject(user: AuthUser, id: string, comment: string, ip?: string) {
+  async reject(user: AuthUser, id: string, comment: string, ip?: string, transaction?: Prisma.TransactionClient) {
     const current = await this.get(user.organizationId, id, user);
     if (current.status !== 'UNDER_REVIEW') throw new BadRequestException('Evidence is not under review');
     if (!comment?.trim()) throw new BadRequestException('A rejection comment is required');
@@ -363,7 +323,7 @@ export class EvidenceService {
       ownerId: current.ownerId,
       submittedById: current.currentSubmission?.submittedById,
     });
-    await this.prisma.$transaction(async tx => {
+    const write = async (tx: Prisma.TransactionClient) => {
       await this.transition(tx, user, id, 'UNDER_REVIEW', 'REJECTED', comment, comment);
       await this.recordReview(tx, user, current.currentSubmissionId, 'REJECTED', comment);
       if (this.outbox) {
@@ -374,32 +334,15 @@ export class EvidenceService {
           revision: current.currentSubmission?.revision ?? 1,
           actorId: user.id,
           type: 'evidence.rejected',
-          payload: { evidenceId: id, submissionId: current.currentSubmissionId },
+          payload: { evidenceId: id, ip: ip ?? null, ownerId: current.ownerId, submissionId: current.currentSubmissionId },
         });
       }
-    });
-    await this.workflows.advance({
-      organizationId: user.organizationId,
-      type: 'evidence-approval',
-      businessKey: id,
-      event: 'reject',
-    });
-    await this.notifications.notify({
-      organizationId: user.organizationId,
-      userId: current.ownerId,
-      title: 'Evidence rejected',
-      body: comment,
-      href: `/evidence/${id}`,
-    });
-    await this.auditLog.record({
-      organizationId: user.organizationId,
-      actorId: user.id,
-      action: 'evidence.reject',
-      resource: 'evidence',
-      resourceId: id,
-      ip,
-      after: { status: 'REJECTED', comment, submissionId: current.currentSubmissionId },
-    });
+    };
+    if (transaction) {
+      await write(transaction);
+      return current;
+    }
+    await this.prisma.$transaction(write);
     return this.get(user.organizationId, id, user);
   }
 
@@ -489,7 +432,7 @@ export class EvidenceService {
   }
 
   private async requireEvidence(organizationId: string, id: string, user?: AuthUser) {
-    const scoped = user && this.scope ? this.scope.recordWhere(await this.scope.resolve(user)) : { organizationId };
+    const scoped = user && this.scope ? (await filtersFor(this.prisma, user)).evidence : { organizationId };
     const evidence = await this.prisma.evidence.findFirst({
       where: { id, deletedAt: null, ...scoped },
       select: { id: true, status: true },

@@ -1,3 +1,4 @@
+import { filtersFor } from '../access/filters';
 import { requireReferences } from '../common/references';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { AuditStatus, FindingSeverity, FindingStatus, RemediationStatus, RequestStatus } from '@prisma/client';
@@ -25,7 +26,8 @@ export class AuditsService {
     user?: AuthUser,
   ) {
     const { page, pageSize, skip, take } = parsePage(query);
-    const scoped = user && this.scope ? this.scope.auditWhere(await this.scope.resolve(user)) : { organizationId };
+    const filters = user && this.scope ? await filtersFor(this.prisma, user) : undefined;
+    const scoped = filters?.audit ?? { organizationId };
     const where = {
       ...scoped,
       ...(query.q ? { name: { contains: query.q, mode: 'insensitive' as const } } : {}),
@@ -36,7 +38,7 @@ export class AuditsService {
     const [items, total] = await Promise.all([
       this.prisma.audit.findMany({
         where,
-        include: { owner: true, _count: { select: { requests: true, findings: true, controls: true } } },
+        include: { owner: true, _count: { select: { requests: { where: filters?.request }, findings: { where: filters?.finding }, controls: true } } },
         orderBy: { startsOn: 'desc' },
         skip,
         take,
@@ -47,15 +49,16 @@ export class AuditsService {
   }
 
   async get(organizationId: string, id: string, user?: AuthUser) {
-    const scoped = user && this.scope ? this.scope.auditWhere(await this.scope.resolve(user)) : { organizationId };
+    const filters = user && this.scope ? await filtersFor(this.prisma, user) : undefined;
+    const scoped = filters?.audit ?? { organizationId };
     const audit = await this.prisma.audit.findFirst({
       where: { id, ...scoped },
       include: {
         owner: true,
         standards: { include: { standard: true } },
         controls: { include: { control: true } },
-        requests: { include: { control: true, owner: true, comments: true } },
-        findings: { include: { owner: true, remediations: { include: { owner: true, evidence: true } } } },
+        requests: { where: filters?.request, include: { control: true, owner: true, comments: filters?.manager ? true : { where: { visibility: { not: "INTERNAL" } } } } },
+        findings: { where: filters?.finding, include: { owner: true, remediations: { include: { owner: true, evidence: { where: { evidence: filters?.evidence } } } } } },
       },
     });
     if (!audit) throw new NotFoundException('Audit not found');
@@ -151,7 +154,7 @@ export class AuditsService {
 
   async commentRequest(user: AuthUser, requestId: string, body: string) {
     const request = await this.prisma.auditRequest.findFirst({
-      where: { id: requestId, organizationId: user.organizationId },
+      where: { id: requestId, ...(await filtersFor(this.prisma, user)).request },
     });
     if (!request) throw new NotFoundException('Audit request not found');
     return this.prisma.auditRequestComment.create({
@@ -161,7 +164,7 @@ export class AuditsService {
 
   async updateRequest(user: AuthUser, requestId: string, status: RequestStatus) {
     const request = await this.prisma.auditRequest.findFirst({
-      where: { id: requestId, organizationId: user.organizationId },
+      where: { id: requestId, ...(await filtersFor(this.prisma, user)).request },
     });
     if (!request) throw new NotFoundException('Audit request not found');
     return this.prisma.auditRequest.update({ where: { id: requestId }, data: { status } });
@@ -187,8 +190,9 @@ export class AuditsService {
     await requireReferences(body.controlId == null ? [] : [body.controlId], ids =>
       this.prisma.control.count({ where: { id: { in: ids }, organizationId: user.organizationId } }),
     );
+    const evidenceFilter = (await filtersFor(this.prisma, user)).evidence;
     await requireReferences(body.evidenceId == null ? [] : [body.evidenceId], ids =>
-      this.prisma.evidence.count({ where: { id: { in: ids }, organizationId: user.organizationId, deletedAt: null } }),
+      this.prisma.evidence.count({ where: { id: { in: ids }, ...evidenceFilter } }),
     );
     return this.prisma.finding.create({
       data: {
@@ -212,7 +216,8 @@ export class AuditsService {
     user?: AuthUser,
   ) {
     const { page, pageSize, skip, take } = parsePage(query);
-    const scoped = user && this.scope ? this.scope.findingWhere(await this.scope.resolve(user)) : { organizationId };
+    const filters = user && this.scope ? await filtersFor(this.prisma, user) : undefined;
+    const scoped = filters?.finding ?? { organizationId };
     const where = {
       ...scoped,
       ...(query.status ? { status: query.status as FindingStatus } : {}),
@@ -239,7 +244,8 @@ export class AuditsService {
   }
 
   async getFinding(organizationId: string, id: string, user?: AuthUser) {
-    const scoped = user && this.scope ? this.scope.findingWhere(await this.scope.resolve(user)) : { organizationId };
+    const filters = user && this.scope ? await filtersFor(this.prisma, user) : undefined;
+    const scoped = filters?.finding ?? { organizationId };
     const finding = await this.prisma.finding.findFirst({
       where: { id, ...scoped },
       include: {
@@ -247,7 +253,7 @@ export class AuditsService {
         owner: true,
         control: true,
         evidence: true,
-        remediations: { include: { owner: true, evidence: { include: { evidence: true } } } },
+        remediations: { include: { owner: true, evidence: { where: { evidence: filters?.evidence }, include: { evidence: true } } } },
       },
     });
     if (!finding) throw new NotFoundException('Finding not found');
@@ -284,12 +290,13 @@ export class AuditsService {
     body: { status?: RemediationStatus; evidenceId?: string },
   ) {
     const remediation = await this.prisma.remediation.findFirst({
-      where: { id, finding: { organizationId: user.organizationId } },
+      where: { id, finding: (await filtersFor(this.prisma, user)).finding },
     });
     if (!remediation) throw new NotFoundException('Remediation not found');
     if (body.evidenceId) {
+      const evidenceFilter = (await filtersFor(this.prisma, user)).evidence;
       await requireReferences([body.evidenceId], ids =>
-        this.prisma.evidence.count({ where: { id: { in: ids }, organizationId: user.organizationId, deletedAt: null } }),
+        this.prisma.evidence.count({ where: { id: { in: ids }, ...evidenceFilter } }),
       );
 
       await this.prisma.remediationEvidence.upsert({

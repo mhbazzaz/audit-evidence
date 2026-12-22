@@ -17,7 +17,7 @@ export function PlanningPage() {
   const [sample, setSample] = useState<string[] | null>(null);
   const universe = useQuery({ queryKey: ['universe'], queryFn: () => api<Universe[]>('/audit-universe') });
   const plans = useQuery({ queryKey: ['annual-plans'], queryFn: () => api<Plan[]>('/annual-plans') });
-  const workload = useQuery({ queryKey: ['workload'], queryFn: () => api<Array<{ id: string; stage: string; elapsedMinutes: number; completion: boolean }>>('/workload') });
+  const workload = useQuery({ queryKey: ['workload'], queryFn: () => api<Array<{ id: string; stage: string; name: string | null; count: number; elapsedMinutes: number; completion: boolean }>>('/workload') });
   const me = useQuery({ queryKey: ['me'], queryFn: () => api<{ id: string }>('/auth/me') });
   const addUniverse = useMutation({
     mutationFn: (body: { code: string; name: string; kind: string }) => api('/audit-universe', { method: 'POST', body: JSON.stringify(body) }),
@@ -125,8 +125,8 @@ export function PlanningPage() {
       ) : null}
       {sample ? <p>{sample.join(', ')}</p> : null}
       <h3 className="section-title">{t('workload')}</h3>
-      <Table headers={[t('stage'), t('elapsedMinutes'), t('status')]}>
-        {(workload.data ?? []).map((item) => <tr key={item.id}><td>{item.stage}</td><td>{item.elapsedMinutes}</td><td>{item.completion ? t('COMPLETED') : t('OPEN')}</td></tr>)}
+      <Table headers={[t('name'), t('stage'), '#', t('elapsedMinutes'), t('status')]}>
+        {(workload.data ?? []).map((item) => <tr key={item.id}><td>{item.name ?? '—'}</td><td>{item.stage}</td><td>{item.count}</td><td>{item.elapsedMinutes}</td><td>{item.completion ? t('COMPLETED') : t('OPEN')}</td></tr>)}
       </Table>
     </div>
   );

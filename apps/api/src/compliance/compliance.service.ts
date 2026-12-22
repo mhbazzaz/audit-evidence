@@ -1,3 +1,5 @@
+import { AuthUser } from '../auth/auth.types';
+import { filtersFor } from '../access/filters';
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { endOfLocalDay, localIsoDate, startOfLocalDay } from '../common/dates';
 import { PrismaService } from '../common/prisma.service';
@@ -12,11 +14,12 @@ export class ComplianceService {
     private readonly evidence: EvidenceService,
   ) {}
 
-  async dashboard(organizationId: string, range?: { from?: string; to?: string }, locale: Locale = 'en') {
+  async dashboard(organizationId: string, range?: { from?: string; to?: string }, locale: Locale = 'en', user?: AuthUser) {
+    const filters = user ? await filtersFor(this.prisma, user) : undefined;
     await this.evidence.expireOverdue(organizationId);
     const controls = await this.prisma.control.findMany({
       where: { organizationId },
-      include: { evidence: { where: { evidence: { organizationId, deletedAt: null } }, include: { evidence: true } }, standard: true },
+      include: { evidence: { where: { evidence: filters?.evidence ?? { organizationId, deletedAt: null } }, include: { evidence: true } }, standard: true },
     });
     const now = new Date();
     const snapshot = computeCompliance(
@@ -32,10 +35,10 @@ export class ComplianceService {
     );
 
     const pendingReviews = await this.prisma.evidence.count({
-      where: { organizationId, status: 'UNDER_REVIEW', deletedAt: null },
+      where: { ...filters?.evidence, organizationId, status: 'UNDER_REVIEW', deletedAt: null },
     });
     const openFindings = await this.prisma.finding.count({
-      where: { organizationId, status: { in: ['OPEN', 'IN_REMEDIATION', 'PENDING_VALIDATION'] } },
+      where: { ...filters?.finding, organizationId, status: { in: ['OPEN', 'IN_REMEDIATION', 'PENDING_VALIDATION'] } },
     });
 
     const missingControls = controls
@@ -55,11 +58,11 @@ export class ComplianceService {
       }));
 
     const expiredEvidence = await this.prisma.evidence.findMany({
-      where: { organizationId, status: 'EXPIRED', deletedAt: null },
+      where: { ...filters?.evidence, organizationId, status: 'EXPIRED', deletedAt: null },
       select: { id: true, title: true, validUntil: true },
     });
 
-    const analytics = await this.analytics(organizationId, controls, now, range);
+    const analytics = await this.analytics(organizationId, controls, now, range, filters, user);
 
     return {
       ...snapshot,
@@ -82,6 +85,7 @@ export class ComplianceService {
     }>,
     now: Date,
     range?: { from?: string; to?: string },
+    filters?: Awaited<ReturnType<typeof filtersFor>>, user?: AuthUser,
   ) {
     const to = range?.to ? endOfLocalDay(range.to) : now;
     const from = range?.from ? startOfLocalDay(range.from) : startOfLocalDay(localIsoDate(to));
@@ -90,44 +94,44 @@ export class ComplianceService {
     const [evidenceRows, findingRows, findingStatusRows, auditRows, documentRows, remediationRows, logs, expiringSoon] = await Promise.all([
       this.prisma.evidence.groupBy({
         by: ['status'],
-        where: { organizationId, deletedAt: null },
+        where: { ...filters?.evidence, organizationId, deletedAt: null },
         _count: { _all: true },
       }),
       this.prisma.finding.groupBy({
         by: ['severity'],
-        where: { organizationId },
+        where: { ...filters?.finding, organizationId },
         _count: { _all: true },
       }),
       this.prisma.finding.groupBy({
         by: ['status'],
-        where: { organizationId },
+        where: { ...filters?.finding, organizationId },
         _count: { _all: true },
       }),
       this.prisma.audit.groupBy({
         by: ['status'],
-        where: { organizationId },
+        where: { ...filters?.audit, organizationId },
         _count: { _all: true },
       }),
       this.prisma.document.groupBy({
         by: ['status'],
-        where: { organizationId, deletedAt: null },
+        where: { ...filters?.document, organizationId, deletedAt: null },
         _count: { _all: true },
       }),
       this.prisma.remediation.groupBy({
         by: ['status'],
-        where: { finding: { organizationId } },
+        where: { finding: filters?.finding ?? { organizationId } },
         _count: { _all: true },
       }),
       this.prisma.auditLog.findMany({
         where: {
-          organizationId,
+          organizationId, actorId: user && !user.permissions.includes("admin.manage") ? user.id : undefined,
           createdAt: { gte: from, lte: to },
         },
         select: { createdAt: true },
       }),
       this.prisma.evidence.findMany({
         where: {
-          organizationId,
+          ...filters?.evidence, organizationId,
           deletedAt: null,
           status: 'APPROVED',
           validUntil: {

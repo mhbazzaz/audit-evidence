@@ -38,12 +38,15 @@ describe('M0 remaining calendar, SoD, scopes and idempotency', () => {
   it('replays an identical idempotent command and rejects a changed body', async () => {
     const records = new Map<string, { digest: string; response: unknown }>();
     const prisma = {
+      $transaction: (fn: (tx: unknown) => unknown) => fn(prisma),
       idempotencyRecord: {
-        findUnique: async ({ where }: { where: { organizationId_key: { key: string } } }) =>
-          records.get(where.organizationId_key.key) ?? null,
-        create: async ({ data }: { data: { key: string; digest: string; response: unknown } }) => {
-          records.set(data.key, data);
+        createMany: async ({ data: [row] }: { data: Array<{ key: string; digest: string; response: unknown }> }) => {
+          if (records.has(row.key)) return { count: 0 };
+          records.set(row.key, row);
+          return { count: 1 };
         },
+        findUniqueOrThrow: async () => records.get('k1'),
+        update: async ({ data }: { data: { response: unknown } }) => Object.assign(records.get('k1')!, data),
       },
     };
     const service = new IdempotencyService(prisma as never);

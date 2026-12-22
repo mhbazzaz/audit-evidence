@@ -1,3 +1,4 @@
+import { filtersFor } from '../access/filters';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { ApplicabilityDecision, MappingStrength, Prisma } from '@prisma/client';
 import { createHash } from 'crypto';
@@ -301,19 +302,20 @@ export class MappingsService {
       .filter((item) => item.commonControls > 0 || item.nativeControls > 0);
   }
 
-  async coverage(organizationId: string, standardId?: string, locale: 'en' | 'fa' = 'en') {
+  async coverage(organizationId: string, standardId?: string, locale: 'en' | 'fa' = 'en', user?: AuthUser) {
+    const visible = user ? (await filtersFor(this.prisma, user)).evidence : { organizationId, deletedAt: null };
     const now = new Date();
     const controls = await this.prisma.control.findMany({
       where: { organizationId, ...(standardId ? { standardId } : {}), status: 'ACTIVE' },
       include: {
         standard: true,
-        evidence: { include: { evidence: true } },
+        evidence: { where: { evidence: visible }, include: { evidence: true } },
         mappings: { where: { status: 'APPROVED' } },
         applicability: { orderBy: { createdAt: 'desc' }, take: 1 },
       },
     });
     const commonEvidence = await this.prisma.commonControlEvidence.findMany({
-      where: { commonControl: { organizationId } },
+      where: { commonControl: { organizationId }, evidence: visible },
       include: { evidence: true, commonControl: { include: { mappings: { where: { status: 'APPROVED' } } } } },
     });
     const inherited = new Map<string, boolean>();
@@ -332,7 +334,7 @@ export class MappingsService {
       const partialOnly =
         !native &&
         !mapped &&
-        control.mappings.some((mapping) => mapping.strength === 'PARTIAL' && mapping.status === 'APPROVED');
+        control.mappings.some((mapping) => mapping.strength === 'PARTIAL' && mapping.status === 'APPROVED' && (!mapping.validUntil || mapping.validUntil >= now) && (!mapping.validFrom || mapping.validFrom <= now));
       return {
         controlId: control.id,
         code: control.code,

@@ -45,6 +45,8 @@ import { PlanningService } from '../planning/planning.service';
 import type { WorkflowGraph } from '../domain/workflow-graph';
 import { AuditStatus, FindingSeverity, RemediationStatus, RequestStatus } from '@prisma/client';
 import { parsePage, pageResult } from '../common/pagination';
+import { PrismaService } from '../common/prisma.service';
+import { filtersFor } from '../access/filters';
 import { localeFromRequest, type Locale } from '../common/locale';
 
 @ApiBearerAuth()
@@ -52,6 +54,7 @@ import { localeFromRequest, type Locale } from '../common/locale';
 @Controller()
 export class ApiController {
   constructor(
+    private readonly prisma: PrismaService,
     private readonly catalog: CatalogService,
     private readonly documents: DocumentsService,
     private readonly evidence: EvidenceService,
@@ -278,9 +281,11 @@ export class ApiController {
     @Req() req: Request,
     @Headers('idempotency-key') idempotencyKey?: string,
   ) {
-    return this.idempotency.replayOrStore(user.organizationId, idempotencyKey, { id, action: 'submit' }, () =>
-      this.evidence.submit(user, id, req.ip),
-    );
+    return this.idempotency.replayOrStore(user.organizationId, idempotencyKey && user.id + '/' + idempotencyKey,
+      { id, action: 'submit' }, async tx => {
+        await this.evidence.submit(user, id, req.ip, tx);
+        return { id };
+      }).then(() => this.evidence.get(user.organizationId, id, user));
   }
 
   @Post('evidence/:id/approve')
@@ -292,9 +297,11 @@ export class ApiController {
     @Req() req: Request,
     @Headers('idempotency-key') idempotencyKey?: string,
   ) {
-    return this.idempotency.replayOrStore(user.organizationId, idempotencyKey, { id, action: 'approve', ...body }, () =>
-      this.evidence.approve(user, id, body.comment, req.ip),
-    );
+    return this.idempotency.replayOrStore(user.organizationId, idempotencyKey && user.id + '/' + idempotencyKey,
+      { id, action: 'approve', comment: body.comment }, async tx => {
+        await this.evidence.approve(user, id, body.comment, req.ip, tx);
+        return { id };
+      }).then(() => this.evidence.get(user.organizationId, id, user));
   }
 
   @Post('evidence/:id/reject')
@@ -306,9 +313,11 @@ export class ApiController {
     @Req() req: Request,
     @Headers('idempotency-key') idempotencyKey?: string,
   ) {
-    return this.idempotency.replayOrStore(user.organizationId, idempotencyKey, { id, action: 'reject', ...body }, () =>
-      this.evidence.reject(user, id, body.comment, req.ip),
-    );
+    return this.idempotency.replayOrStore(user.organizationId, idempotencyKey && user.id + '/' + idempotencyKey,
+      { id, action: 'reject', comment: body.comment }, async tx => {
+        await this.evidence.reject(user, id, body.comment, req.ip, tx);
+        return { id };
+      }).then(() => this.evidence.get(user.organizationId, id, user));
   }
 
   @Post('evidence/:id/reconcile')
@@ -427,7 +436,7 @@ export class ApiController {
   @Get('compliance/dashboard')
   @RequirePermissions('control.read')
   dashboard(@CurrentUser() user: AuthUser, @Req() req: Request & { locale?: Locale }) {
-    return this.compliance.dashboard(user.organizationId, undefined, localeFromRequest(req));
+    return this.compliance.dashboard(user.organizationId, undefined, localeFromRequest(req), user);
   }
 
   @Get('search')
@@ -437,7 +446,8 @@ export class ApiController {
     @Query() query: { q?: string; page?: string; pageSize?: string },
   ) {
     const { page, pageSize, skip } = parsePage(query);
-    const matches = await this.search.lexicalSearch(user.organizationId, query.q ?? '', 100);
+    const docs = await this.prisma.document.findMany({ where: (await filtersFor(this.prisma, user)).document, select: { id: true } });
+    const matches = docs.length ? await this.search.lexicalSearch(user.organizationId, query.q ?? '', 100, docs.map(doc => doc.id)) : [];
     return { ...pageResult(matches.slice(skip, skip + pageSize), matches.length, page, pageSize), query: query.q ?? '' };
   }
 
@@ -448,13 +458,13 @@ export class ApiController {
     @Body() body: { question: string; controlId?: string },
     @Req() req: Request & { locale?: Locale },
   ) {
-    return this.rag.ask(user.organizationId, body.question, body.controlId, localeFromRequest(req));
+    return this.rag.ask(user.organizationId, body.question, body.controlId, localeFromRequest(req), user);
   }
 
   @Post('ai/controls/:id/analyze')
   @RequirePermissions('ai.use')
   analyze(@CurrentUser() user: AuthUser, @Param('id') id: string, @Req() req: Request & { locale?: Locale }) {
-    return this.rag.analyzeControl(user.organizationId, id, localeFromRequest(req));
+    return this.rag.analyzeControl(user.organizationId, id, localeFromRequest(req), user);
   }
 
   @Get('notifications')
@@ -470,7 +480,7 @@ export class ApiController {
   @Get('reports/readiness')
   @RequirePermissions('report.generate')
   readiness(@CurrentUser() user: AuthUser, @Req() req: Request & { locale?: Locale }) {
-    return this.compliance.dashboard(user.organizationId, undefined, localeFromRequest(req));
+    return this.compliance.dashboard(user.organizationId, undefined, localeFromRequest(req), user);
   }
 
   @Get('reports/analytics')
@@ -480,7 +490,7 @@ export class ApiController {
     @Query() query: { from?: string; to?: string },
     @Req() req: Request & { locale?: Locale },
   ) {
-    return this.compliance.dashboard(user.organizationId, query, localeFromRequest(req));
+    return this.compliance.dashboard(user.organizationId, query, localeFromRequest(req), user);
   }
 
   @Get('admin/users')
@@ -710,7 +720,7 @@ export class ApiController {
   @Get('evidence/:id/assessments')
   @RequirePermissions('evidence.read')
   assessmentHistory(@CurrentUser() user: AuthUser, @Param('id') id: string) {
-    return this.assessments.history(user.organizationId, id);
+    return this.assessments.history(user, id);
   }
 
   @Get('quality-rubrics')
@@ -828,7 +838,7 @@ export class ApiController {
     @Query() query: { standardId?: string },
     @Req() req: Request & { locale?: Locale },
   ) {
-    return this.mappings.coverage(user.organizationId, query.standardId, localeFromRequest(req));
+    return this.mappings.coverage(user.organizationId, query.standardId, localeFromRequest(req), user);
   }
 
   @Get('framework-mappings/impact')
@@ -1241,7 +1251,7 @@ export class ApiController {
   @Get('workload')
   @RequirePermissions('audit.read')
   workload(@CurrentUser() user: AuthUser) {
-    return this.planning.workload(user.organizationId);
+    return this.planning.workload(user);
   }
 
   @Post('workload')

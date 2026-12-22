@@ -1,3 +1,4 @@
+import { filtersFor } from '../access/filters';
 import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { createHash, randomUUID } from 'crypto';
 import { PrismaService } from '../common/prisma.service';
@@ -191,9 +192,9 @@ export class DocumentsService {
     return { buffer, version };
   }
 
-  async downloadVersion(organizationId: string, versionId: string) {
+  async downloadVersion(organizationId: string, versionId: string, user?: AuthUser) {
     const version = await this.prisma.documentVersion.findFirst({
-      where: { id: versionId, document: { organizationId, deletedAt: null } },
+      where: { id: versionId, document: user ? (await filtersFor(this.prisma, user)).document : { organizationId, deletedAt: null } },
     });
     if (!version) throw new NotFoundException('Version not found');
     const buffer = version.checksum === 'seed' && version.mimeType === 'text/plain' && version.extractedText !== null

@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { ForbiddenException, BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../common/prisma.service';
 import { parsePage, pageResult } from '../common/pagination';
 import { AuditLogService } from '../audit-log/audit-log.service';
@@ -109,7 +109,11 @@ export class RisksService {
     const risk = await this.get(user.organizationId, id);
     const residual = risk.assessments.find((item) => item.kind === 'RESIDUAL');
     if (!residual) throw new BadRequestException('A residual assessment is required before acceptance');
-    const appetite = body.appetite ?? 9;
+    const appetite = Number(process.env.RISK_APPETITE ?? 9);
+    if (!Number.isInteger(appetite) || appetite < 1 || appetite > 25) throw new BadRequestException('Invalid risk appetite policy');
+    if (residual.score > appetite && !user.permissions.includes('admin.manage')) {
+      throw new ForbiddenException('Above-appetite acceptance requires elevated approval');
+    }
     if (residual.score > appetite && !body.compensating?.trim()) {
       throw new BadRequestException('Above-appetite acceptance requires compensating measures');
     }
@@ -187,7 +191,11 @@ export class RisksService {
     for (const item of expired) {
       if (!acceptanceExpired(item.expiresAt)) continue;
       await this.prisma.riskAcceptance.update({ where: { id: item.id }, data: { escalatedAt: new Date() } });
-      await this.prisma.risk.update({ where: { id: item.riskId }, data: { status: 'REVIEW_DUE' } });
+      const changed = await this.prisma.risk.updateMany({
+        where: { id: item.riskId, organizationId, reviewDueAt: item.expiresAt, status: { in: ['ACCEPTED', 'ACCEPTED_ABOVE_APPETITE'] } },
+        data: { status: 'REVIEW_DUE' },
+      });
+      if (!changed.count) continue;
       await this.prisma.auditUniverseItem.upsert({
         where: { organizationId_code: { organizationId, code: `RISK-${item.risk.code}` } },
         update: { inherentScore: item.residualScore, name: item.risk.title, riskId: item.riskId },

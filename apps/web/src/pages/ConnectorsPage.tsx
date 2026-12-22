@@ -35,7 +35,7 @@ export function ConnectorsPage() {
     queryFn: () => api<Paged<Run>>('/collection-runs?pageSize=10'),
   });
   const create = useMutation({
-    mutationFn: (body: { adapterCode: string; name: string; credentialRef: string; destinations: string[] }) =>
+    mutationFn: (body: { adapterCode: string; name: string; credentialRef: string; destinations: string[]; fixtureMode: boolean }) =>
       api('/connectors', { method: 'POST', body: JSON.stringify(body) }),
     onSuccess: () => client.invalidateQueries({ queryKey: ['connectors'] }),
     onError: setError,
@@ -70,6 +70,7 @@ export function ConnectorsPage() {
               adapterCode: String(form.get('adapterCode') ?? ''),
               name: String(form.get('name') ?? ''),
               credentialRef: String(form.get('credentialRef') ?? ''),
+              fixtureMode: String(form.get('destination')).startsWith('fixture://'),
               destinations: [String(form.get('destination') ?? 'fixture://local')],
             });
           }}

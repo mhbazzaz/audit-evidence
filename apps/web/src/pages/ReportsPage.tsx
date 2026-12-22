@@ -14,7 +14,8 @@ function daysUntil(value: string | null) {
 }
 
 export function ReportsPage() {
-  const { t, formatDate } = useI18n();
+  const [persona, setPersona] = useState("audit-manager");
+  const { t, formatDate, locale } = useI18n();
   const [from, setFrom] = useState(() => todayIso(-13));
   const [to, setTo] = useState(() => todayIso());
   const query = useQuery({
@@ -32,21 +33,20 @@ export function ReportsPage() {
         scope={t('reportScope')}
         actions={
           <>
+            <select className="field no-print" aria-label={t('reportTitle')} value={persona} onChange={event => setPersona(event.target.value)}>
+              <option value="audit-manager">{locale === 'fa' ? 'مدیر ممیزی' : 'Audit manager'}</option>
+              <option value="ceo">CEO</option><option value="ciso">CISO</option>
+            </select>
             <button className="btn no-print" type="button" onClick={() => window.print()}>
               {t('printReport')}
             </button>
-            <button
-              className="btn no-print"
-              type="button"
-              onClick={() => {
+            {['csv', 'pdf', 'docx'].map(ext => (
+              <button key={ext} className="btn no-print" type="button" onClick={() => {
                 void api<{ id: string }>('/reports/snapshots', {
-                  method: 'POST',
-                  body: JSON.stringify({ persona: 'audit-manager', from, to }),
-                }).then((snapshot) => downloadFile(`/reports/snapshots/${snapshot.id}/export`, 'readiness-report.csv'));
-              }}
-            >
-              {t('exportCsv')}
-            </button>
+                  method: 'POST', body: JSON.stringify({ persona, from, to }),
+                }).then(snapshot => downloadFile('/reports/snapshots/' + snapshot.id + '/export' + (ext === 'csv' ? '' : '.' + ext), 'readiness-report.' + ext));
+              }}>{ext === 'csv' ? t('exportCsv') : ext.toUpperCase()}</button>
+            ))}
           </>
         }
       />

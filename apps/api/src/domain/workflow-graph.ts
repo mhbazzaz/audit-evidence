@@ -19,6 +19,8 @@ export function validateGraph(graph: WorkflowGraph) {
   if (starts.length !== 1) errors.push('Graph needs exactly one start');
   if (!ends.length) errors.push('Graph needs a terminal step');
   for (const step of graph.steps) {
+    if (["branch", "timer", "escalation"].includes(step.type)) errors.push("Unsupported execution step " + step.type);
+    if (!step.id || (step.type === "end" ? step.next?.length : !step.next?.length)) errors.push("Invalid edges for " + step.id);
     if (!ALLOWED.has(step.type)) errors.push(`Unsupported step ${step.type}`);
     if (step.type === 'task' && !step.assignee) errors.push(`Task ${step.id} has no assignee`);
     for (const next of step.next ?? []) {
@@ -58,4 +60,25 @@ export function sampleIds(population: string[], size: number, seed: string) {
     [items[i], items[j]] = [items[j], items[i]];
   }
   return items.slice(0, Math.min(size, items.length));
+}
+
+// Resolve dependencies independently of the order in which the graph was authored.
+export function workflowPlan(graph: WorkflowGraph, done: Set<string>) {
+  const resolved = new Set<string>();
+  const path: string[] = [];
+  const ready: WorkflowStep[] = [];
+  const pending = new Set(graph.steps);
+  while (pending.size) {
+    const before = pending.size;
+    for (const step of pending) {
+      const parents = graph.steps.filter(parent => parent.next?.includes(step.id));
+      if (parents.some(parent => !resolved.has(parent.id))) continue;
+      pending.delete(step);
+      path.push(step.id);
+      if (step.type === 'task' && !done.has(step.id)) ready.push(step);
+      else resolved.add(step.id);
+    }
+    if (pending.size === before) break;
+  }
+  return { path, ready };
 }

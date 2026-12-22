@@ -1,3 +1,4 @@
+import { MonitoringService } from '../monitoring/monitoring.service';
 import { Injectable, Logger, OnModuleInit, OnModuleDestroy } from '@nestjs/common';
 import { Queue, Worker } from 'bullmq';
 import IORedis from 'ioredis';
@@ -20,6 +21,7 @@ export class JobRunner implements OnModuleInit, OnModuleDestroy {
   constructor(
     private readonly processing: ProcessingService,
     private readonly outbox: OutboxService,
+    private readonly monitoring: MonitoringService,
     private readonly sla: SlaService,
     private readonly collection: CollectionService,
     private readonly risks: RisksService,
@@ -51,7 +53,7 @@ export class JobRunner implements OnModuleInit, OnModuleDestroy {
       this.worker.on('error', error => this.logger.error(error.message));
       this.logger.log('Document processing worker started');
     } catch (error) {
-      await this.onModuleDestroy();
+      await this.closeQueue();
       this.logger.warn(`BullMQ unavailable, processing will run inline: ${String(error)}`);
     }
     void this.refreshIndex();
@@ -70,10 +72,10 @@ export class JobRunner implements OnModuleInit, OnModuleDestroy {
     try {
       const organizations = await this.prisma.organization.findMany({ select: { id: true } });
       for (const organization of organizations) {
-        await this.sla.tick(organization.id);
-        await this.collection.tick(organization.id);
-        await this.risks.tick(organization.id);
-        await this.vendors.tick(organization.id);
+        for (const job of [this.sla, this.collection, this.monitoring, this.risks, this.vendors]) {
+          try { await job.tick(organization.id); }
+          catch (error) { this.logger.warn(job.constructor.name + ' failed: ' + String(error)); }
+        }
       }
     } catch (error) {
       this.logger.warn(`SLA tick skipped: ${String(error)}`);
@@ -83,6 +85,10 @@ export class JobRunner implements OnModuleInit, OnModuleDestroy {
   async onModuleDestroy() {
     if (this.slaTimer) clearInterval(this.slaTimer);
     this.outbox.stop();
+    await this.closeQueue();
+  }
+
+  private async closeQueue() {
     try {
       await this.worker?.close();
       await this.queue?.close();

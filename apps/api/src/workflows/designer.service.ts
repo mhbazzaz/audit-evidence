@@ -1,8 +1,8 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { ForbiddenException, BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../common/prisma.service';
 import { AuthUser } from '../auth/auth.types';
-import { validateGraph, type WorkflowGraph } from '../domain/workflow-graph';
+import { workflowPlan, validateGraph, type WorkflowGraph } from '../domain/workflow-graph';
 
 @Injectable()
 export class DesignerService {
@@ -57,7 +57,7 @@ export class DesignerService {
     const revision = definition.revisions.find((item) => item.id === revisionId);
     if (!revision) throw new NotFoundException('Workflow revision not found');
     const graph = revision.graph as unknown as WorkflowGraph;
-    return { engine: definition.engine, remote: definition.engine === 'camunda' ? 'not-started' : 'local-only', path: graph.steps.map((step) => step.id), validation: this.validate(graph) };
+    return { engine: definition.engine, remote: definition.engine === 'camunda' ? 'not-started' : 'local-only', path: workflowPlan(graph, new Set(graph.steps.map(step => step.id))).path, validation: this.validate(graph) };
   }
 
   async start(user: AuthUser, definitionId: string, businessKey: string) {
@@ -65,23 +65,20 @@ export class DesignerService {
     const published = definition.revisions.find((item) => item.status === 'PUBLISHED');
     if (!published) throw new ConflictException('No published revision is available');
     const graph = published.graph as unknown as WorkflowGraph;
-    const firstTask = graph.steps.find((step) => step.type === 'task' || step.type === 'parallel');
+    const errors = validateGraph(graph);
+    if (errors.length) throw new BadRequestException(errors);
+    const { ready } = workflowPlan(graph, new Set());
     const instance = await this.prisma.designedWorkflowInstance.create({
       data: {
         organizationId: user.organizationId,
         revisionId: published.id,
         businessKey,
-        state: firstTask?.id ?? 'end',
+        state: ready.map(step => step.id).join(',') || 'end',
+        tasks: { create: ready.map(step => ({ stepId: step.id, assigneeId: step.assignee })) },
         engine: definition.engine,
         remoteState: definition.engine === 'camunda' ? 'REMOTE_START_PENDING' : 'LOCAL',
       },
     });
-    const tasks = graph.steps.filter((step) => step.type === 'task' || step.type === 'parallel');
-    if (tasks.length) {
-      await this.prisma.designedWorkflowTask.createMany({
-        data: tasks.map((step) => ({ instanceId: instance.id, stepId: step.id, assigneeId: step.assignee ?? user.id })),
-      });
-    }
     if (definition.engine === 'camunda') await this.tryRemoteStart(instance.id, businessKey);
     return this.inspect(user.organizationId, instance.id);
   }
@@ -103,12 +100,20 @@ export class DesignerService {
   }
 
   private async tryRemoteStart(instanceId: string, businessKey: string) {
+    const instance = await this.prisma.designedWorkflowInstance.findUniqueOrThrow({
+      where: { id: instanceId }, include: { revision: { include: { definition: true } } },
+    });
+    const claim = await this.prisma.designedWorkflowInstance.updateMany({
+      where: { id: instanceId, remoteState: { in: ['REMOTE_START_PENDING', 'REMOTE_START_FAILED'] } },
+      data: { remoteState: 'REMOTE_STARTING' },
+    });
+    if (!claim.count) throw new ConflictException('Remote start already attempted');
     const baseUrl = process.env.ZEEBE_REST_URL ?? 'http://localhost:8088';
     try {
       const response = await fetch(`${baseUrl}/v2/process-instances`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ processDefinitionId: 'designed-workflow', variables: { businessKey } }),
+        body: JSON.stringify({ processDefinitionId: instance.revision.definition.code, variables: { businessKey, instanceId, revisionId: instance.revisionId } }),
       });
       await this.prisma.designedWorkflowInstance.update({
         where: { id: instanceId },
@@ -123,18 +128,34 @@ export class DesignerService {
   }
 
   async complete(user: AuthUser, instanceId: string, stepId: string) {
-    const instance = await this.inspect(user.organizationId, instanceId);
-    const task = instance.tasks.find((item) => item.stepId === stepId);
-    if (!task) throw new NotFoundException('Workflow task not found');
-    if (task.status === 'DONE') throw new ConflictException('Parallel approval cannot complete twice');
-    await this.prisma.designedWorkflowTask.update({
-      where: { id: task.id },
-      data: { status: 'DONE', completedById: user.id, completedAt: new Date() },
+    await this.prisma.$transaction(async tx => {
+      await tx.$queryRaw`SELECT id FROM "DesignedWorkflowInstance" WHERE id = ${instanceId}::uuid AND "organizationId" = ${user.organizationId}::uuid FOR UPDATE`;
+      const instance = await tx.designedWorkflowInstance.findFirstOrThrow({
+        where: { id: instanceId, organizationId: user.organizationId }, include: { tasks: true, revision: true },
+      });
+      const task = instance.tasks.find(row => row.stepId === stepId);
+      if (!task || task.status !== 'OPEN') throw new ConflictException('Task is not open');
+      const graph = instance.revision.graph as unknown as WorkflowGraph;
+      if (validateGraph(graph).length) throw new ConflictException('Unsupported workflow');
+      const done = new Set(instance.tasks.filter(row => row.status === 'DONE').map(row => row.stepId));
+      const step = workflowPlan(graph, done).ready.find(row => row.id === stepId);
+      if (!step) throw new ConflictException('Prerequisites incomplete');
+      if (step.assignee !== user.id && !user.roles.some(role => role.toLowerCase() === step.assignee?.toLowerCase())) {
+        throw new ForbiddenException('Task assigned to another reviewer');
+      }
+      await tx.designedWorkflowTask.update({
+        where: { id: task.id, status: 'OPEN' },
+        data: { status: 'DONE', completedById: user.id, completedAt: new Date() },
+      });
+      done.add(stepId);
+      const { ready } = workflowPlan(graph, done);
+      if (ready.length) await tx.designedWorkflowTask.createMany({
+        data: ready.map(row => ({ instanceId, stepId: row.id, assigneeId: row.assignee })), skipDuplicates: true,
+      });
+      await tx.designedWorkflowInstance.update({
+        where: { id: instanceId }, data: { state: ready.map(row => row.id).join(',') || 'end' },
+      });
     });
-    const remaining = await this.prisma.designedWorkflowTask.count({ where: { instanceId, status: 'OPEN' } });
-    if (remaining === 0) {
-      await this.prisma.designedWorkflowInstance.update({ where: { id: instanceId }, data: { state: 'end' } });
-    }
     return this.inspect(user.organizationId, instanceId);
   }
 

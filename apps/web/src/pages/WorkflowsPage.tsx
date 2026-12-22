@@ -22,16 +22,18 @@ type Instance = {
   tasks: Array<{ stepId: string; status: string }>;
 };
 
-const DEFAULT_GRAPH = {
-  steps: [
-    { id: 'start', type: 'start', next: ['review'] },
-    { id: 'review', type: 'task', assignee: 'reviewer', next: ['end'] },
+function reviewGraph(assignees: string[]) {
+  return { steps: [
+    { id: 'start', type: 'start', next: ['review0'] },
+    ...assignees.map((assignee, i) => ({
+      id: 'review' + i, type: 'task', assignee, next: [i + 1 === assignees.length ? 'end' : 'review' + (i + 1)],
+    })),
     { id: 'end', type: 'end' },
-  ],
-};
+  ] };
+}
 
 export function WorkflowsPage() {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const access = useAccess();
   const client = useQueryClient();
   const [error, setError] = useState<unknown>(null);
@@ -39,8 +41,8 @@ export function WorkflowsPage() {
   const list = useQuery({ queryKey: ['workflow-definitions'], queryFn: () => api<Definition[]>('/workflow-definitions') });
   const instances = useQuery({ queryKey: ['workflow-instances'], queryFn: () => api<Instance[]>('/workflow-instances') });
   const create = useMutation({
-    mutationFn: (body: { code: string; name: string }) =>
-      api('/workflow-definitions', { method: 'POST', body: JSON.stringify({ ...body, graph: DEFAULT_GRAPH }) }),
+    mutationFn: (body: { code: string; name: string; graph: ReturnType<typeof reviewGraph> }) =>
+      api('/workflow-definitions', { method: 'POST', body: JSON.stringify(body) }),
     onSuccess: () => client.invalidateQueries({ queryKey: ['workflow-definitions'] }),
     onError: setError,
   });
@@ -84,10 +86,15 @@ export function WorkflowsPage() {
         <form className="panel form-grid" onSubmit={(event: FormEvent<HTMLFormElement>) => {
           event.preventDefault();
           const form = new FormData(event.currentTarget);
-          create.mutate({ code: String(form.get('code') ?? ''), name: String(form.get('name') ?? '') });
+          const roles = String(form.get('roles')).split(/[,،]/).map(role => role.trim()).filter(Boolean);
+          if (!roles.length) return;
+          create.mutate({ graph: reviewGraph(roles), code: String(form.get('code') ?? ''), name: String(form.get('name') ?? '') });
         }}>
           <FormField id="wfCode" label={t('code')}><input id="wfCode" className="field" name="code" required /></FormField>
           <FormField id="wfName" label={t('name')}><input id="wfName" className="field" name="name" required /></FormField>
+          <FormField id="roles" label={locale === 'fa' ? 'ترتیب نقش‌های تأییدکننده با ویرگول' : 'Reviewer roles in order, separated by commas'}>
+            <input id="roles" name="roles" className="field" defaultValue="Reviewer" required />
+          </FormField>
           <button type="submit">{t('saveWorkflow')}</button>
         </form>
       ) : null}

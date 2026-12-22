@@ -60,7 +60,7 @@ export class EnterpriseController {
   @Get('integrity/exports/:id/verify')
   @RequirePermissions('integrity.read')
   verifyExport(@CurrentUser() user: AuthUser, @Param('id') id: string, @Query('bytesDigest') bytesDigest?: string) {
-    return this.integrity.verify(user.organizationId, id, bytesDigest);
+    return this.integrity.verify(user, id, bytesDigest);
   }
 
   @Post('integrity/verify-offline')
@@ -102,7 +102,7 @@ export class EnterpriseController {
   @Get('ai/gap-analyses')
   @RequirePermissions('ai.use')
   gapList(@CurrentUser() user: AuthUser) {
-    return this.gaps.list(user.organizationId);
+    return this.gaps.list(user);
   }
 
   @Post('ai/gap-analyses')
@@ -192,7 +192,7 @@ export class EnterpriseController {
   @Get('benchmarks')
   @RequirePermissions('benchmark.read')
   benchmarkList(@CurrentUser() user: AuthUser) {
-    return this.benchmarks.list(user.organizationId);
+    return this.benchmarks.list(user);
   }
 
   @Post('benchmarks')

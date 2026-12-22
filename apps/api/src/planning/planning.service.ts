@@ -1,4 +1,5 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { filtersFor } from '../access/filters';
+import { ConflictException, BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../common/prisma.service';
 import { AuthUser } from '../auth/auth.types';
@@ -98,15 +99,18 @@ export class PlanningService {
   async completeInterval(user: AuthUser, id: string, endedAt?: string) {
     const interval = await this.prisma.workInterval.findFirst({ where: { id, organizationId: user.organizationId } });
     if (!interval) throw new NotFoundException('Work interval not found');
-    if (interval.completion) return interval;
+    if (interval.completion) throw new ConflictException('Interval already completed');
     const eligible = Array.isArray(interval.eligibleIds) ? (interval.eligibleIds as string[]) : [];
     if (eligible.length && !eligible.includes(user.id)) throw new BadRequestException('Only an eligible reviewer can complete this interval');
     const end = endedAt ? new Date(endedAt) : new Date();
+    if (!Number.isFinite(end.getTime()) || end < interval.startedAt || end > new Date()) throw new BadRequestException('Invalid completion date');
     const elapsedMinutes = Math.max(0, Math.round((end.getTime() - interval.startedAt.getTime()) / 60000));
-    return this.prisma.workInterval.update({
-      where: { id },
+    const result = await this.prisma.workInterval.updateMany({
+      where: { id, completion: false },
       data: { actingUserId: user.id, endedAt: end, elapsedMinutes, completion: true },
     });
+    if (!result.count) throw new ConflictException('Interval already completed');
+    return this.prisma.workInterval.findUniqueOrThrow({ where: { id } });
   }
 
   async reopenInterval(user: AuthUser, id: string) {
@@ -124,19 +128,35 @@ export class PlanningService {
     });
   }
 
-  workload(organizationId: string) {
-    return this.prisma.workInterval.findMany({ where: { organizationId }, orderBy: { startedAt: 'desc' }, take: 100 });
+  async workload(user: AuthUser) {
+    const { organizationId } = user;
+    const filters = await filtersFor(this.prisma, user);
+    const audits = await this.prisma.audit.findMany({ where: filters.audit, select: { id: true } });
+    const rows = await this.prisma.workInterval.groupBy({
+      by: ['actingUserId', 'stage', 'completion'],
+      where: { organizationId, OR: [{ auditId: null }, { auditId: { in: audits.map(row => row.id) } }] },
+      _sum: { elapsedMinutes: true }, _count: { _all: true },
+      orderBy: [{ actingUserId: 'asc' }, { stage: 'asc' }],
+    });
+    const users = await this.prisma.user.findMany({ where: { organizationId }, select: { id: true, displayName: true } });
+    const names = new Map(users.map(item => [item.id, item.displayName]));
+    return rows.map(row => ({
+      id: [row.actingUserId, row.stage, row.completion].join('/'), stage: row.stage, completion: row.completion,
+      actingUserId: row.actingUserId, name: row.actingUserId && names.get(row.actingUserId),
+      elapsedMinutes: row._sum.elapsedMinutes ?? 0, count: row._count._all,
+    }));
   }
 
   async closeFinding(user: AuthUser, findingId: string, body: { evidenceId: string; reason?: string }) {
     if (!body.evidenceId) throw new BadRequestException('Closing a finding needs validation evidence');
-    const finding = await this.prisma.finding.findFirst({ where: { id: findingId, organizationId: user.organizationId } });
+    const filters = await filtersFor(this.prisma, user);
+    const finding = await this.prisma.finding.findFirst({ where: { id: findingId, ...filters.finding } });
     if (!finding) throw new NotFoundException('Finding not found');
     if (finding.ownerId === user.id) throw new BadRequestException('Finding closure needs an independent reviewer');
     const evidence = await this.prisma.evidence.findFirst({
-      where: { id: body.evidenceId, organizationId: user.organizationId, status: 'APPROVED', deletedAt: null },
+      where: { id: body.evidenceId, ...filters.evidence, status: 'APPROVED' },
     });
-    if (!evidence) throw new BadRequestException('Validation evidence must be approved');
+    if (!evidence || (evidence.validUntil && evidence.validUntil < new Date()) || (evidence.validFrom && evidence.validFrom > new Date())) throw new BadRequestException('Validation evidence must be approved');
     return this.prisma.finding.update({
       where: { id: findingId },
       data: { status: 'CLOSED', evidenceId: evidence.id },

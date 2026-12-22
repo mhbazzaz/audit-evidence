@@ -10,12 +10,12 @@ export type DimensionScore = {
 export function weightedMean(weights: Record<string, number>, scores: Record<string, DimensionScore>) {
   const entries = Object.entries(weights);
   const totalWeight = entries.reduce((sum, [, weight]) => sum + weight, 0);
-  if (totalWeight !== 100) return { complete: false, mean: null as number | null, reason: 'Weights must total 100' };
+  if (entries.some(([, weight]) => !Number.isFinite(weight) || weight < 0) || totalWeight !== 100) return { complete: false, mean: null as number | null, reason: 'Weights must total 100' };
   let missing = false;
   let sum = 0;
   for (const [dimension, weight] of entries) {
     const value = scores[dimension]?.score;
-    if (value === null || value === undefined) missing = true;
+    if (value === null || value === undefined || !Number.isFinite(value) || value < 0 || value > 100) missing = true;
     else sum += value * weight;
   }
   if (missing) return { complete: false, mean: null, reason: 'A required dimension is incomplete' };

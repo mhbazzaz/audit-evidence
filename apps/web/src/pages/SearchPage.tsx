@@ -3,13 +3,13 @@ import { useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import { api } from '../lib/api';
 import { LIST_PAGE_SIZE, listPath, type Paged } from '../lib/list';
-import { Empty, ErrorText, PageHeader, Pagination } from '../components/ui';
+import { Empty, ErrorText, LoadingBlock, PageHeader, Pagination } from '../components/ui';
 import { useI18n } from '../i18n/I18nProvider';
 
 export function SearchPage() {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const [params] = useSearchParams();
-  const q = params.get('q') ?? '';
+  const q = params.get('q')?.trim() ?? '';
   const [page, setPage] = useState(1);
   const [pageQuery, setPageQuery] = useState(q);
   if (pageQuery !== q) {
@@ -22,13 +22,13 @@ export function SearchPage() {
       api<Paged<{ documentTitle: string; content: string; page: number | null }>>(
         listPath('/search', { q, page, pageSize: LIST_PAGE_SIZE }),
       ),
-    enabled: q.length > 0,
   });
   return (
     <div>
-      <PageHeader title={t('search')} scope={q ? t('resultsFor', { q }) : t('enterQuery')} />
+      <PageHeader title={t('search')} scope={q ? t('resultsFor', { q }) : locale === 'fa' ? 'همه متون شواهد' : 'All evidence text'} />
+      {query.isLoading && <LoadingBlock label={t('loadingPage')} />}
       <ErrorText error={query.error} />
-      {query.data?.items.length === 0 ? <Empty title={t('noSearch')} /> : null}
+      {query.data?.items.length === 0 ? <Empty title={q ? t('noSearch') : t('noRecords')} /> : null}
       <ul className="space-y-3">
         {query.data?.items.map((item, index) => (
           <li key={`${item.documentTitle}-${item.page ?? 'na'}-${index}-${item.content.slice(0, 48)}`} className="panel page-enter">

@@ -19,7 +19,7 @@ import {
 } from 'lucide-react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api, logout } from '../lib/api';
 import { PAGE_PERMISSION } from '../lib/access';
 import { useAccess } from '../lib/useAccess';
@@ -45,6 +45,12 @@ import {
 export function Shell() {
   const navigate = useNavigate();
   const location = useLocation();
+  const searchInput = useRef<HTMLInputElement>(null);
+  const onSearchPage = location.pathname === '/search';
+  const submittedQuery = onSearchPage ? new URLSearchParams(location.search).get('q') ?? '' : '';
+  useEffect(() => {
+    if (searchInput.current) searchInput.current.value = submittedQuery;
+  }, [submittedQuery, location.pathname]);
   const client = useQueryClient();
   const { t, locale } = useI18n();
   const [filter, setFilter] = useState('');
@@ -285,9 +291,9 @@ export function Shell() {
               className="toolbar-search"
               onSubmit={(event) => {
                 event.preventDefault();
-                const q = new FormData(event.currentTarget).get('q');
+                const q = searchInput.current?.value.trim();
                 setNavOpen(false);
-                navigate(`/search?q=${encodeURIComponent(String(q ?? ''))}`);
+                navigate(q ? `/search?q=${encodeURIComponent(q)}` : '/search');
               }}
             >
               <label className="sr-only" htmlFor="global-search">
@@ -297,6 +303,13 @@ export function Shell() {
                 <IconSearch />
                 <input
                   id="global-search"
+                  ref={searchInput}
+                  defaultValue={submittedQuery}
+                  onChange={event => {
+                    if (onSearchPage && submittedQuery && !event.currentTarget.value.trim()) {
+                      navigate('/search', { replace: true });
+                    }
+                  }}
                   type="search"
                   aria-keyshortcuts="Control+k Meta+k"
                   name="q"

@@ -446,9 +446,29 @@ export class ApiController {
     @Query() query: { q?: string; page?: string; pageSize?: string },
   ) {
     const { page, pageSize, skip } = parsePage(query);
-    const docs = await this.prisma.document.findMany({ where: (await filtersFor(this.prisma, user)).document, select: { id: true } });
-    const matches = docs.length ? await this.search.lexicalSearch(user.organizationId, query.q ?? '', 100, docs.map(doc => doc.id)) : [];
-    return { ...pageResult(matches.slice(skip, skip + pageSize), matches.length, page, pageSize), query: query.q ?? '' };
+    const q = query.q?.trim() ?? '';
+    const { document } = await filtersFor(this.prisma, user);
+    if (!q) {
+      const where = { version: { document } };
+      const [rows, total] = await this.prisma.$transaction([
+        this.prisma.documentChunk.findMany({
+          where, skip, take: pageSize,
+          orderBy: [{ versionId: 'asc' }, { chunkIndex: 'asc' }],
+          select: {
+            page: true, chunkIndex: true, content: true,
+            version: { select: { documentId: true, version: true, document: { select: { title: true } } } },
+          },
+        }),
+        this.prisma.documentChunk.count({ where }),
+      ]);
+      const items = rows.map(({ version, ...chunk }) => ({
+        ...chunk, documentId: version.documentId, documentTitle: version.document.title, version: version.version, score: 1,
+      }));
+      return { ...pageResult(items, total, page, pageSize), query: q };
+    }
+    const docs = await this.prisma.document.findMany({ where: document, select: { id: true } });
+    const matches = docs.length ? await this.search.lexicalSearch(user.organizationId, q, 100, docs.map(doc => doc.id)) : [];
+    return { ...pageResult(matches.slice(skip, skip + pageSize), matches.length, page, pageSize), query: q };
   }
 
   @Post('ai/ask')

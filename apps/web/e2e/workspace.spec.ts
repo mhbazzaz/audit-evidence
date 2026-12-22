@@ -9,7 +9,7 @@ test.beforeEach(async ({ page }) => {
         id: 'tester',
         displayName: 'Test reviewer',
         organization: { name: 'Test organization' },
-        permissions: ['audit.read', 'workflow.manage', 'risk.read', 'risk.manage'],
+        permissions: ['audit.read', 'workflow.manage', 'risk.read', 'risk.manage', 'search.read', 'ops.read'],
       },
       '/api/v1/risks': {
         items: [{ id: 'r1', title: 'Recovery', code: 'R-1', status: 'OPEN', assessments: [] }],
@@ -55,4 +55,35 @@ test('mobile risk assessment submits the entered values and keeps the language t
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
   await expect(page.getByRole('button', { name: 'English' })).toHaveCount(1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});
+
+test('operations handles an empty license response and refreshes an installed license', async ({ page }) => {
+  await page.route('**/api/v1/ready', route => route.fulfill({ json: { dependencies: {} } }));
+  await page.route('**/api/v1/ops/license', route => route.fulfill({ status: 200, body: '' }));
+  await page.goto('/operations');
+  await expect(page.getByText('No license installed.')).toBeVisible();
+  await page.route('**/api/v1/ops/license', route => route.fulfill({ json: { status: 'ACTIVE', validUntil: '2028-01-01' } }));
+  await page.getByRole('button', { name: 'Refresh', exact: true }).click();
+  await expect(page.getByText(/ACTIVE ·/)).toBeVisible();
+});
+
+test('clearing an unsuccessful search restores accessible results without submitting', async ({ page }) => {
+  await page.route('**/api/v1/search?*', route => {
+    const params = new URL(route.request().url()).searchParams;
+    const items = params.get('q') ? [] : [{ documentTitle: 'Evidence policy', content: 'Policy text', page: 1 }];
+    return route.fulfill({ json: { items, total: items.length, page: Number(params.get('page')), pageCount: 1 } });
+  });
+  await page.goto('/search?q=absent');
+  const input = page.locator('#global-search');
+  await expect(input).toHaveValue('absent');
+  await expect(page.getByText('No matching evidence text.')).toBeVisible();
+  await input.clear();
+  await expect(page).toHaveURL(/\/search$/);
+  await expect(page.getByText('Policy text')).toBeVisible();
+  await input.fill('missing');
+  await input.press('Enter');
+  await expect(page.getByText('No matching evidence text.')).toBeVisible();
+  await page.goBack();
+  await expect(input).toHaveValue('');
+  await expect(page.getByText('Policy text')).toBeVisible();
 });

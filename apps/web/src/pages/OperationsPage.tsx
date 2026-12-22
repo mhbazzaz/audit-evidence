@@ -14,7 +14,7 @@ export function OperationsPage() {
   });
   const license = useQuery({
     queryKey: ['ops-license'],
-    queryFn: () => api<{ status: string; validUntil: string } | null>('/ops/license'),
+    queryFn: async () => (await api<{ status: string; validUntil: string } | null | undefined>('/ops/license')) ?? null,
   });
   const ready = useQuery({
     queryKey: ['ready'],
@@ -74,7 +74,7 @@ export function OperationsPage() {
       <ErrorText error={license.error} />
       {license.isSuccess && (
         <p className="panel">
-          {license.data ? license.data.status + ' · ' + formatDate(license.data.validUntil) : t('noRecords')}
+          {license.data ? license.data.status + ' · ' + formatDate(license.data.validUntil) : (fa ? 'مجوزی ثبت نشده است.' : 'No license installed.')}
         </p>
       )}
     </div>

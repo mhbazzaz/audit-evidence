@@ -30,9 +30,27 @@ const npm = (...args) => run(process.execPath, [env.npm_execpath, ...args]);
 async function checkPort(port) {
   const server = createServer();
   await new Promise((resolve, reject) => {
-    server.once('error', () => reject(new Error('Port ' + port + ' is unavailable. Stop the existing process first.')));
+    server.once('error', reject);
     server.listen(port, () => server.close(resolve));
   });
+}
+
+async function selectApiPort() {
+  const preferred = Number(env.API_PORT ?? 3000);
+  if (!Number.isInteger(preferred) || preferred < 1 || preferred > 65535 || preferred === 5173) {
+    throw new Error('Set API_PORT to a valid port other than 5173.');
+  }
+  const last = preferred === 3000 ? 3010 : preferred;
+  for (let port = preferred; port <= last; port++) {
+    try {
+      await checkPort(port);
+      if (port !== preferred) log(`Port 3000 is busy. Using API port ${port} for this run.`);
+      return port;
+    } catch (error) {
+      if (error.code !== 'EADDRINUSE') throw error;
+    }
+  }
+  throw new Error('API port unavailable. Set API_PORT to a free port in .env.');
 }
 
 function install() {
@@ -133,10 +151,13 @@ async function main() {
       || [...db.searchParams.keys()].some(key => key !== 'schema') || (db.searchParams.get('schema') || 'public') !== 'public') {
     throw new Error('Use the local Compose database and development settings from .env.example.');
   }
-  if (env.API_PORT !== '3000' || env.WEB_ORIGIN !== 'http://localhost:5173') {
-    throw new Error('The local web proxy and demo login require API_PORT=3000 and WEB_ORIGIN=http://localhost:5173.');
+  if (env.WEB_ORIGIN !== 'http://localhost:5173') {
+    throw new Error('The demo login requires WEB_ORIGIN=http://localhost:5173.');
   }
-  await Promise.all([checkPort(3000), checkPort(5173)]);
+  await checkPort(5173);
+  env.API_PORT = String(await selectApiPort());
+  const apiUrl = `http://localhost:${env.API_PORT}`;
+  env.API_PUBLIC_URL = apiUrl;
   run('docker', ['compose', 'version']);
   if (!run('docker', ['info'], { quiet: true })) throw new Error('Start Docker Desktop or the Docker daemon first.');
   install();
@@ -156,7 +177,7 @@ async function main() {
   process.once('SIGINT', () => stop(0));
   process.once('SIGTERM', () => stop(0));
   launch('API', 'apps/api', ['dist/main.js']);
-  await waitFor('http://localhost:3000/api/v1/ready', async response => {
+  await waitFor(apiUrl + '/api/v1/ready', async response => {
     if (!response.ok) return false;
     const { status, dependencies } = await response.json();
     if (status !== 'ready') return false;
@@ -166,7 +187,7 @@ async function main() {
   });
   launch('Web', 'apps/web', [vite, '--host', 'localhost', '--port', '5173', '--strictPort']);
   await waitFor('http://localhost:5173');
-  log('Open http://localhost:5173   |   API docs http://localhost:3000/api/docs');
+  log('Open http://localhost:5173   |   API docs ' + apiUrl + '/api/docs');
   log('Press Ctrl+C to stop the API and web app.');
 }
 

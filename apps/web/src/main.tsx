@@ -5,6 +5,7 @@ import { BrowserRouter } from 'react-router-dom';
 import App from './App';
 import { applyDocumentLocale, I18nProvider, readStoredLocale } from './i18n/I18nProvider';
 import './index.css';
+import './components/workspace.css';
 
 applyDocumentLocale(readStoredLocale());
 

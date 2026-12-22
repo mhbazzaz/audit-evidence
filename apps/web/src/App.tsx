@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { lazy, Suspense, type ReactNode } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { getToken } from './lib/api';
 import { permissionForPath } from './lib/access';
@@ -23,25 +23,26 @@ import { CompliancePage } from './pages/CompliancePage';
 import { AssistantPage } from './pages/AssistantPage';
 import { ReportsPage } from './pages/ReportsPage';
 import { AdminPage } from './pages/AdminPage';
-import { OrganizationPage } from './pages/OrganizationPage';
 import { SearchPage } from './pages/SearchPage';
-import { RequestsPage } from './pages/RequestsPage';
-import { RequestDetailPage } from './pages/RequestDetailPage';
-import { CommonControlsPage } from './pages/CommonControlsPage';
-import { CommonControlDetailPage } from './pages/CommonControlDetailPage';
-import { FrameworkMappingsPage } from './pages/FrameworkMappingsPage';
-import { ConnectorsPage } from './pages/ConnectorsPage';
-import { ControlTestsPage } from './pages/ControlTestsPage';
-import { RisksPage } from './pages/RisksPage';
-import { RiskDetailPage } from './pages/RiskDetailPage';
-import { WorkflowsPage } from './pages/WorkflowsPage';
-import { PlanningPage } from './pages/PlanningPage';
-import { IntegrityPage } from './pages/IntegrityPage';
-import { GapAnalysisPage } from './pages/GapAnalysisPage';
-import { RegulatoryPage } from './pages/RegulatoryPage';
-import { VendorsPage } from './pages/VendorsPage';
-import { BenchmarksPage } from './pages/BenchmarksPage';
-import { OperationsPage } from './pages/OperationsPage';
+
+const OrganizationPage = lazy(() => import('./pages/OrganizationPage').then(module => ({ default: module.OrganizationPage })));
+const RequestsPage = lazy(() => import('./pages/RequestsPage').then(module => ({ default: module.RequestsPage })));
+const RequestDetailPage = lazy(() => import('./pages/RequestDetailPage').then(module => ({ default: module.RequestDetailPage })));
+const CommonControlsPage = lazy(() => import('./pages/CommonControlsPage').then(module => ({ default: module.CommonControlsPage })));
+const CommonControlDetailPage = lazy(() => import('./pages/CommonControlDetailPage').then(module => ({ default: module.CommonControlDetailPage })));
+const FrameworkMappingsPage = lazy(() => import('./pages/FrameworkMappingsPage').then(module => ({ default: module.FrameworkMappingsPage })));
+const ConnectorsPage = lazy(() => import('./pages/ConnectorsPage').then(module => ({ default: module.ConnectorsPage })));
+const ControlTestsPage = lazy(() => import('./pages/ControlTestsPage').then(module => ({ default: module.ControlTestsPage })));
+const RisksPage = lazy(() => import('./pages/RisksPage').then(module => ({ default: module.RisksPage })));
+const RiskDetailPage = lazy(() => import('./pages/RiskDetailPage').then(module => ({ default: module.RiskDetailPage })));
+const WorkflowsPage = lazy(() => import('./pages/WorkflowsPage').then(module => ({ default: module.WorkflowsPage })));
+const PlanningPage = lazy(() => import('./pages/PlanningPage').then(module => ({ default: module.PlanningPage })));
+const IntegrityPage = lazy(() => import('./pages/IntegrityPage').then(module => ({ default: module.IntegrityPage })));
+const GapAnalysisPage = lazy(() => import('./pages/GapAnalysisPage').then(module => ({ default: module.GapAnalysisPage })));
+const RegulatoryPage = lazy(() => import('./pages/RegulatoryPage').then(module => ({ default: module.RegulatoryPage })));
+const VendorsPage = lazy(() => import('./pages/VendorsPage').then(module => ({ default: module.VendorsPage })));
+const BenchmarksPage = lazy(() => import('./pages/BenchmarksPage').then(module => ({ default: module.BenchmarksPage })));
+const OperationsPage = lazy(() => import('./pages/OperationsPage').then(module => ({ default: module.OperationsPage })));
 
 function RequireAuth({ children }: { children: ReactNode }) {
   if (!getToken()) return <Navigate to="/login" replace />;
@@ -64,7 +65,7 @@ function RequireAccess({ children }: { children: ReactNode }) {
     } as const).find(([, code]) => access.can(code))?.[0];
     return <Navigate to={fallback ?? '/login'} replace />;
   }
-  return children;
+  return <Suspense fallback={<LoadingBlock label={t('loadingPage')} />}>{children}</Suspense>;
 }
 
 export default function App() {

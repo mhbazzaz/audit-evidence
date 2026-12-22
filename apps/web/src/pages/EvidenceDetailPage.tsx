@@ -70,8 +70,9 @@ export function EvidenceDetailPage() {
   });
   const selfReview = Boolean(
     query.data &&
-      access.me.data &&
-      (query.data.owner.id === access.me.data.id || query.data.currentSubmission?.submittedBy.id === access.me.data.id),
+    access.me.data &&
+    (query.data.owner.id === access.me.data.id ||
+      query.data.currentSubmission?.submittedBy.id === access.me.data.id),
   );
   const submissions = useQuery({
     queryKey: ['evidence', id, 'submissions'],
@@ -241,7 +242,11 @@ export function EvidenceDetailPage() {
         )}
 
         <h3 className="section-title mt-6">{t('latestVersions')}</h3>
-        {item.versionDifference ? <p className="version-diff">{t('versionChanged')}</p> : <p className="version-match">{t('versionsMatch')}</p>}
+        {item.versionDifference ? (
+          <p className="version-diff">{t('versionChanged')}</p>
+        ) : (
+          <p className="version-match">{t('versionsMatch')}</p>
+        )}
         <ul className="record-list">
           {item.latestDocuments.map((document) => (
             <li key={document.documentId}>
@@ -302,114 +307,169 @@ export function EvidenceDetailPage() {
         </ol>
       </div>
       {canAct ? (
-      <aside className="inspector-stack">
-        {canUpdate && editable ? (
-        <>
-        <form onSubmit={mapControl} className="panel">
-          <FormField id="controlId" label={t('mapControl')}>
-            <select id="controlId" name="controlId" className="field">
-              {controls.data?.items.map((control) => (
-                <option key={control.id} value={control.id}>
-                  {control.code} {control.title}
-                </option>
-              ))}
-            </select>
-          </FormField>
-          <button className="btn" type="submit">
-            {t('mapControl')}
-          </button>
-        </form>
-        <form onSubmit={attachDocument} className="panel">
-          <FormField id="documentId" label={t('attachDocument')}>
-            <select id="documentId" name="documentId" className="field">
-              {documents.data?.items.map((document) => (
-                <option key={document.id} value={document.id}>
-                  {document.title}
-                </option>
-              ))}
-            </select>
-          </FormField>
-          <button className="btn" type="submit">
-            {t('attachDocument')}
-          </button>
-        </form>
-        <form onSubmit={saveDates} className="panel">
-          <h3>{t('validity')}</h3>
-          <FormField id="validFrom" label={t('validFrom')}>
-            <DateInput id="validFrom" name="validFrom" defaultValue={localDateInput(item.validFrom)} />
-          </FormField>
-          <FormField id="validUntil" label={t('validUntil')}>
-            <DateInput id="validUntil" name="validUntil" defaultValue={localDateInput(item.validUntil)} />
-          </FormField>
-          <button className="btn" type="submit">{t('saveValidity')}</button>
-        </form>
-        </>
-        ) : null}
-        <div className="panel review-stack">
-          {canSubmit && item.status === 'DRAFT' ? (
-          <button className="btn-primary" type="button" onClick={() => act.mutate({ path: `/evidence/${id}/submit` })}>
-            {t('submitEvidence')}
-          </button>
+        <aside className="inspector-stack">
+          {canUpdate && editable ? (
+            <>
+              <form onSubmit={mapControl} className="panel">
+                <FormField id="controlId" label={t('mapControl')}>
+                  <select id="controlId" name="controlId" className="field">
+                    {controls.data?.items.map((control) => (
+                      <option key={control.id} value={control.id}>
+                        {control.code} {control.title}
+                      </option>
+                    ))}
+                  </select>
+                </FormField>
+                <button className="btn" type="submit">
+                  {t('mapControl')}
+                </button>
+              </form>
+              <form onSubmit={attachDocument} className="panel">
+                <FormField id="documentId" label={t('attachDocument')}>
+                  <select id="documentId" name="documentId" className="field">
+                    {documents.data?.items.map((document) => (
+                      <option key={document.id} value={document.id}>
+                        {document.title}
+                      </option>
+                    ))}
+                  </select>
+                </FormField>
+                <button className="btn" type="submit">
+                  {t('attachDocument')}
+                </button>
+              </form>
+              <form onSubmit={saveDates} className="panel">
+                <h3>{t('validity')}</h3>
+                <FormField id="validFrom" label={t('validFrom')}>
+                  <DateInput id="validFrom" name="validFrom" defaultValue={localDateInput(item.validFrom)} />
+                </FormField>
+                <FormField id="validUntil" label={t('validUntil')}>
+                  <DateInput id="validUntil" name="validUntil" defaultValue={localDateInput(item.validUntil)} />
+                </FormField>
+                <button className="btn" type="submit">
+                  {t('saveValidity')}
+                </button>
+              </form>
+            </>
           ) : null}
-          {selfReview && item.status === 'UNDER_REVIEW' ? <p>{t('ownSubmissionBlocked')}</p> : null}
-          {canApprove && !selfReview && item.status === 'UNDER_REVIEW' ? (
-          <form className="form-stack" onSubmit={(event) => review(event, `/evidence/${id}/approve`)}>
-            <FormField id="approveComment" label={t('approvalComment')}>
-              <input id="approveComment" name="comment" defaultValue={t('approvedDefault')} className="field" />
-            </FormField>
-            <button className="btn-ok" type="submit">
-              {t('approveEvidence')}
-            </button>
-          </form>
-          ) : null}
-          {canReject && !selfReview && item.status === 'UNDER_REVIEW' ? (
-          <form className="form-stack" onSubmit={(event) => review(event, `/evidence/${id}/reject`)}>
-            <FormField id="rejectComment" label={t('rejectionComment')}>
-              <input id="rejectComment" name="comment" required className="field" />
-            </FormField>
-            <button className="btn-danger" type="submit">
-              {t('rejectEvidence')}
-            </button>
-          </form>
-          ) : null}
-          {canApprove && item.reviewIntegrity === 'UNVERIFIED' ? (
-          <form className="form-stack" onSubmit={reconcile}>
-            <FormField id="reconcileNote" label={t('reconciliationNote')}>
-              <input id="reconcileNote" name="note" required className="field" />
-            </FormField>
-            <button className="btn" type="submit">
-              {t('reconcileSubmission')}
-            </button>
-          </form>
-          ) : null}
-          <ErrorText error={error || act.error || update.error} />
-        </div>
-      </aside>
+          <div className="panel review-stack">
+            {canSubmit && item.status === 'DRAFT' ? (
+              <button
+                className="btn-primary"
+                type="button"
+                onClick={() => act.mutate({ path: `/evidence/${id}/submit` })}
+              >
+                {t('submitEvidence')}
+              </button>
+            ) : null}
+            {selfReview && item.status === 'UNDER_REVIEW' ? <p>{t('ownSubmissionBlocked')}</p> : null}
+            {canApprove && !selfReview && item.status === 'UNDER_REVIEW' ? (
+              <form className="form-stack" onSubmit={(event) => review(event, `/evidence/${id}/approve`)}>
+                <FormField id="approveComment" label={t('approvalComment')}>
+                  <input
+                    id="approveComment"
+                    name="comment"
+                    defaultValue={t('approvedDefault')}
+                    className="field"
+                  />
+                </FormField>
+                <button className="btn-ok" type="submit">
+                  {t('approveEvidence')}
+                </button>
+              </form>
+            ) : null}
+            {canReject && !selfReview && item.status === 'UNDER_REVIEW' ? (
+              <form className="form-stack" onSubmit={(event) => review(event, `/evidence/${id}/reject`)}>
+                <FormField id="rejectComment" label={t('rejectionComment')}>
+                  <input id="rejectComment" name="comment" required className="field" />
+                </FormField>
+                <button className="btn-danger" type="submit">
+                  {t('rejectEvidence')}
+                </button>
+              </form>
+            ) : null}
+            {canApprove && item.reviewIntegrity === 'UNVERIFIED' ? (
+              <form className="form-stack" onSubmit={reconcile}>
+                <FormField id="reconcileNote" label={t('reconciliationNote')}>
+                  <input id="reconcileNote" name="note" required className="field" />
+                </FormField>
+                <button className="btn" type="submit">
+                  {t('reconcileSubmission')}
+                </button>
+              </form>
+            ) : null}
+            <ErrorText error={error || act.error || update.error} />
+          </div>
+        </aside>
       ) : null}
     </div>
   );
 }
 
 function AssessmentPanel({ evidenceId }: { evidenceId: string }) {
-  const { t } = useI18n();
+  const { t, locale, formatDateTime } = useI18n();
   const client = useQueryClient();
   const history = useQuery({
     queryKey: ['assessments', evidenceId],
-    queryFn: () => api<Array<{ id: string; weightedMean: number | null; complete: boolean; createdAt: string }>>(`/evidence/${evidenceId}/assessments`),
+    queryFn: () =>
+      api<
+        Array<{
+          id: string;
+          weightedMean: number | null;
+          scores: Record<string, { score: number | null; reason: string }>;
+          complete: boolean;
+          createdAt: string;
+        }>
+      >(`/evidence/${evidenceId}/assessments`),
   });
   const assess = useMutation({
     mutationFn: () => api(`/evidence/${evidenceId}/assessments`, { method: 'POST', body: JSON.stringify({}) }),
     onSuccess: () => client.invalidateQueries({ queryKey: ['assessments', evidenceId] }),
   });
   const latest = history.data?.[0];
+  const labels: Record<string, string> =
+    locale === 'fa'
+      ? {
+          relevance: 'ارتباط',
+          completeness: 'کامل بودن',
+          freshness: 'به‌روز بودن',
+          authenticity: 'اصالت',
+          coverage: 'پوشش',
+        }
+      : {
+          relevance: 'Relevance',
+          completeness: 'Completeness',
+          freshness: 'Freshness',
+          authenticity: 'Authenticity',
+          coverage: 'Coverage',
+        };
   return (
-    <div className="mt-6">
-      <h3 className="section-title">{t('qualityScore')}</h3>
-      <p>{latest ? (latest.complete ? latest.weightedMean?.toFixed(1) : t('incompleteAssessment')) : '—'}</p>
-      <button className="btn" type="button" onClick={() => assess.mutate()} disabled={assess.isPending}>
-        {t('assessEvidence')}
-      </button>
+    <section className="quality-panel">
+      <header>
+        <h3>{t('qualityScore')}</h3>
+        <button className="btn" type="button" onClick={() => assess.mutate()} disabled={assess.isPending}>
+          {t('assessEvidence')}
+        </button>
+      </header>
       <ErrorText error={history.error || assess.error} />
-    </div>
+      {latest ? (
+        <>
+          <strong>{latest.complete ? latest.weightedMean?.toFixed(1) : t('incompleteAssessment')}</strong>
+          <small>{formatDateTime(latest.createdAt)}</small>
+          {Object.entries(latest.scores ?? {}).map(([key, item]) => (
+            <details key={key}>
+              <summary>
+                <span>{labels[key] ?? key}</span>
+                <meter aria-label={labels[key] ?? key} min={0} max={100} value={item.score ?? 0} />
+                <b>{item.score ?? '—'}</b>
+              </summary>
+              <p dir="auto">{item.reason}</p>
+            </details>
+          ))}
+        </>
+      ) : (
+        history.isSuccess && <p>{t('noRecords')}</p>
+      )}
+    </section>
   );
 }

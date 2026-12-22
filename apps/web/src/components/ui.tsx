@@ -57,8 +57,8 @@ export function Table({ headers, children }: { headers: string[]; children: Reac
       <table className="data-table w-full border-collapse text-start">
         <thead>
           <tr>
-            {headers.map((header) => (
-              <th key={header} className="text-start">
+            {headers.map((header, index) => (
+              <th scope="col" key={index} className="text-start">
                 {header}
               </th>
             ))}

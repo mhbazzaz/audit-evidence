@@ -1,3 +1,22 @@
+import {
+  Inbox,
+  Layers,
+  Network,
+  PlugZap,
+  ListChecks,
+  ShieldAlert,
+  Workflow,
+  CalendarRange,
+  Fingerprint,
+  ScanSearch,
+  Scale,
+  Building2,
+  ChartNoAxesCombined,
+  Users,
+  Activity,
+  ChevronDown,
+  Search,
+} from 'lucide-react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
@@ -27,7 +46,9 @@ export function Shell() {
   const navigate = useNavigate();
   const location = useLocation();
   const client = useQueryClient();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const [filter, setFilter] = useState('');
+  const fa = locale === 'fa';
   const access = useAccess();
   const [dark, setDark] = useState(() => localStorage.getItem('aem.theme') === 'dark');
   const [noticesOpen, setNoticesOpen] = useState(false);
@@ -37,36 +58,68 @@ export function Shell() {
   const nav = [
     ['/', t('dashboard'), IconDashboard],
     ['/audits', t('audits'), IconAudits],
-    ['/requests', t('requests'), IconAudits],
+    ['/requests', t('requests'), Inbox],
     ['/evidence', t('evidence'), IconEvidence],
     ['/documents', t('documents'), IconDocuments],
     ['/controls', t('controls'), IconControls],
-    ['/common-controls', t('commonControls'), IconControls],
-    ['/framework-mappings', t('frameworkMappings'), IconStandards],
+    ['/common-controls', t('commonControls'), Layers],
+    ['/framework-mappings', t('frameworkMappings'), Network],
     ['/standards', t('standards'), IconStandards],
     ['/compliance', t('compliance'), IconCompliance],
     ['/findings', t('findings'), IconFindings],
-    ['/connectors', t('connectors'), IconAdmin],
-    ['/control-tests', t('controlTests'), IconCompliance],
-    ['/risks', t('risks'), IconFindings],
-    ['/workflows', t('workflows'), IconAudits],
-    ['/planning', t('planning'), IconAudits],
-    ['/integrity', t('integrity'), IconEvidence],
-    ['/gap-analysis', t('gapAnalysis'), IconAssistant],
-    ['/regulatory', t('regulatory'), IconStandards],
-    ['/vendors', t('vendors'), IconAdmin],
-    ['/benchmarks', t('benchmarks'), IconCompliance],
+    ['/connectors', t('connectors'), PlugZap],
+    ['/control-tests', t('controlTests'), ListChecks],
+    ['/risks', t('risks'), ShieldAlert],
+    ['/workflows', t('workflows'), Workflow],
+    ['/planning', t('planning'), CalendarRange],
+    ['/integrity', t('integrity'), Fingerprint],
+    ['/gap-analysis', t('gapAnalysis'), ScanSearch],
+    ['/regulatory', t('regulatory'), Scale],
+    ['/vendors', t('vendors'), Building2],
+    ['/benchmarks', t('benchmarks'), ChartNoAxesCombined],
     ['/assistant', t('assistant'), IconAssistant],
     ['/reports', t('reports'), IconReports],
-    ['/organization', t('organization'), IconAdmin],
-    ['/operations', t('operations'), IconAdmin],
+    ['/organization', t('organization'), Users],
+    ['/operations', t('operations'), Activity],
     ['/admin', t('administration'), IconAdmin],
   ] as const;
   const groups = [
-    { label: t('workspaceGroup'), items: nav.slice(0, 5) },
-    { label: t('governanceGroup'), items: nav.slice(5, 21) },
-    { label: t('toolsGroup'), items: nav.slice(21) },
-  ];
+    { label: t('workspaceGroup'), paths: ['/', '/audits', '/requests', '/evidence', '/documents'] },
+    {
+      label: fa ? 'کنترل‌ها و انطباق' : 'Controls & compliance',
+      paths: [
+        '/controls',
+        '/common-controls',
+        '/framework-mappings',
+        '/standards',
+        '/compliance',
+        '/control-tests',
+      ],
+    },
+    {
+      label: fa ? 'ریسک و نظارت' : 'Risk & oversight',
+      paths: ['/risks', '/findings', '/regulatory', '/vendors', '/integrity'],
+    },
+    { label: fa ? 'اجرای ممیزی' : 'Audit delivery', paths: ['/planning', '/workflows', '/connectors'] },
+    {
+      label: fa ? 'تحلیل و گزارش' : 'Analysis & reports',
+      paths: ['/reports', '/benchmarks', '/gap-analysis', '/assistant'],
+    },
+    { label: t('administration'), paths: ['/organization', '/operations', '/admin'] },
+  ]
+    .map((group) => ({
+      ...group,
+      items: group.paths.flatMap((path) =>
+        nav.filter(
+          ([to, label]) =>
+            to === path &&
+            access.ready &&
+            access.can(PAGE_PERMISSION[to]) &&
+            label.toLowerCase().includes(filter.trim().toLowerCase()),
+        ),
+      ),
+    }))
+    .filter((group) => group.items.length);
   const displayName = access.me.data?.displayName ?? t('signedIn');
 
   const notices = useQuery({
@@ -159,28 +212,41 @@ export function Shell() {
             <h1 className="brand-title">{t('brandTitle')}</h1>
           </div>
         </div>
-        <nav className="mt-6 flex flex-col gap-1" aria-label={t('primaryNav')}>
-          {groups.map(({ label: heading, items }) => {
-            const links = items.filter(([to]) => access.ready && access.can(PAGE_PERMISSION[to]));
-            if (!links.length) return null;
-            return (
-              <div key={heading} className="nav-section">
-                <p>{heading}</p>
-                {links.map(([to, label, Icon]) => (
-                  <NavLink
-                    key={to}
-                    to={to}
-                    end={to === '/'}
-                    className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}
-                    onClick={() => setNavOpen(false)}
-                  >
-                    <Icon />
-                    {label}
-                  </NavLink>
-                ))}
-              </div>
-            );
-          })}
+        <label className="nav-filter">
+          <Search size={16} aria-hidden="true" />
+          <input
+            type="search"
+            value={filter}
+            onChange={(event) => setFilter(event.target.value)}
+            aria-label={t('primaryNav')}
+            placeholder={fa ? 'جستجوی صفحه' : 'Find a page'}
+          />
+        </label>
+        <nav className="menu-list" aria-label={t('primaryNav')}>
+          {groups.map(({ label, items }) => (
+            <details className="nav-section" key={label + String(Boolean(filter))} open>
+              <summary>
+                {label}
+                <ChevronDown size={14} aria-hidden="true" />
+              </summary>
+              {items.map(([to, title, Icon]) => (
+                <NavLink
+                  key={to}
+                  to={to}
+                  end={to === '/'}
+                  className={({ isActive }) => 'nav-link' + (isActive ? ' active' : '')}
+                  onClick={() => {
+                    setNavOpen(false);
+                    setFilter('');
+                  }}
+                >
+                  <Icon className="icon" aria-hidden="true" />
+                  {title}
+                </NavLink>
+              ))}
+            </details>
+          ))}
+          {filter && !groups.length && <p role="status">{t('noRecords')}</p>}
         </nav>
         <div className="account">
           <span aria-hidden="true">{displayName.trim().slice(0, 1)}</span>
@@ -237,7 +303,7 @@ export function Shell() {
                   placeholder={t('searchPlaceholder')}
                   className="field w-full"
                 />
-                <kbd dir="ltr">Ctrl K</kbd>
+                <kbd><bdi dir="ltr">Ctrl K</bdi></kbd>
               </div>
             </form>
           ) : (

@@ -1,8 +1,10 @@
+import { RecordTable as Table, ActionDialog } from '../components/Workspace';
+import { Status } from '../components/ui';
 import { FormEvent, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useParams } from 'react-router-dom';
 import { api } from '../lib/api';
-import { ErrorText, FormField, LoadingBlock, PageHeader, Table } from '../components/ui';
+import { ErrorText, FormField, LoadingBlock, PageHeader } from '../components/ui';
 import { useI18n } from '../i18n/I18nProvider';
 import { useAccess } from '../lib/useAccess';
 
@@ -11,13 +13,26 @@ type RiskDetail = {
   code: string;
   title: string;
   status: string;
-  assessments: Array<{ id: string; kind: string; likelihood: number; impact: number; score: number; justification: string }>;
+  assessments: Array<{
+    id: string;
+    kind: string;
+    likelihood: number;
+    impact: number;
+    score: number;
+    justification: string;
+  }>;
   treatments: Array<{ id: string; strategy: string; plan: string }>;
-  acceptances: Array<{ id: string; residualScore: number; rationale: string; expiresAt: string; escalatedAt: string | null }>;
+  acceptances: Array<{
+    id: string;
+    residualScore: number;
+    rationale: string;
+    expiresAt: string;
+    escalatedAt: string | null;
+  }>;
 };
 
 export function RiskDetailPage() {
-  const { t, formatDateTime } = useI18n();
+  const { status, t, locale, formatDateTime } = useI18n();
   const access = useAccess();
   const { id } = useParams();
   const client = useQueryClient();
@@ -25,12 +40,13 @@ export function RiskDetailPage() {
   const query = useQuery({ queryKey: ['risk', id], queryFn: () => api<RiskDetail>(`/risks/${id}`) });
   const refresh = () => client.invalidateQueries({ queryKey: ['risk', id] });
   const treat = useMutation({
-    mutationFn: (body: { strategy: string; plan: string }) => api(`/risks/${id}/treatments`, { method: 'POST', body: JSON.stringify(body) }),
+    mutationFn: (body: { strategy: string; plan: string }) =>
+      api(`/risks/${id}/treatments`, { method: 'POST', body: JSON.stringify(body) }),
     onSuccess: refresh,
     onError: setError,
   });
   const accept = useMutation({
-    mutationFn: (body: { rationale: string; expiresAt: string; appetite: number; compensating?: string }) =>
+    mutationFn: (body: { rationale: string; expiresAt: string; compensating?: string }) =>
       api(`/risks/${id}/acceptances`, { method: 'POST', body: JSON.stringify(body) }),
     onSuccess: refresh,
     onError: setError,
@@ -40,50 +56,111 @@ export function RiskDetailPage() {
   if (query.error) return <ErrorText error={query.error} />;
   const risk = query.data!;
   return (
-    <div>
-      <PageHeader title={`${risk.code} · ${risk.title}`} scope={t('riskDetail')} />
-      <p>{risk.status}</p>
+    <div className="workspace">
+      <PageHeader
+        title={`${risk.code} · ${risk.title}`}
+        scope={t('riskDetail')}
+        actions={
+          <>
+            {access.can('risk.manage') ? (
+              <ActionDialog title={t('treatRisk')} mutation={treat}>
+                <form
+                  className="task-form"
+                  onSubmit={(event: FormEvent<HTMLFormElement>) => {
+                    event.preventDefault();
+                    const form = new FormData(event.currentTarget);
+                    treat.mutate({ strategy: String(form.get('strategy')), plan: String(form.get('plan') ?? '') });
+                  }}
+                >
+                  <FormField id="strategy" label={t('kind')}>
+                    <select id="strategy" className="field" name="strategy">
+                      {['MITIGATE', 'TRANSFER', 'AVOID', 'ACCEPT'].map((value) => (
+                        <option value={value} key={value}>
+                          {status(value)}
+                        </option>
+                      ))}
+                    </select>
+                  </FormField>
+                  <FormField id="treatPlan" label={t('treatmentPlan')}>
+                    <input id="treatPlan" className="field" name="plan" required />
+                  </FormField>
+                  <button className="btn-primary" type="submit">
+                    {t('treatRisk')}
+                  </button>
+                </form>
+              </ActionDialog>
+            ) : null}
+            {access.can('risk.accept') ? (
+              <ActionDialog title={t('acceptRisk')} mutation={accept} secondary>
+                <form
+                  className="task-form"
+                  onSubmit={(event: FormEvent<HTMLFormElement>) => {
+                    event.preventDefault();
+                    const form = new FormData(event.currentTarget);
+                    accept.mutate({
+                      rationale: String(form.get('rationale') ?? ''),
+                      expiresAt: new Date(String(form.get('expiresAt'))).toISOString(),
+
+                      compensating: String(form.get('compensating') ?? '') || undefined,
+                    });
+                  }}
+                >
+                  <FormField id="acceptRationale" label={t('acceptanceRationale')}>
+                    <input id="acceptRationale" className="field" name="rationale" required />
+                  </FormField>
+                  <FormField id="acceptExpiry" label={t('expiresAt')}>
+                    <input id="acceptExpiry" className="field" name="expiresAt" type="datetime-local" required />
+                  </FormField>
+                  <FormField id="compensating" label={t('treatmentPlan')}>
+                    <input id="compensating" className="field" name="compensating" />
+                  </FormField>
+                  <button className="btn-primary" type="submit">
+                    {t('acceptRisk')}
+                  </button>
+                </form>
+              </ActionDialog>
+            ) : null}
+          </>
+        }
+      />
+      <p>
+        <Status value={risk.status} />
+      </p>
       <ErrorText error={error} />
-      <Table headers={[t('kind'), t('inherent'), t('status')]}>
+      <h3 className="section-title">{t('riskDetail')}</h3>
+      <Table headers={[t('kind'), locale === 'fa' ? 'امتیاز' : 'Score', t('rationale')]}>
         {risk.assessments.map((item) => (
-          <tr key={item.id}><td>{item.kind}</td><td>{item.likelihood}×{item.impact}={item.score}</td><td>{item.justification}</td></tr>
+          <tr key={item.id}>
+            <td>{status(item.kind.toUpperCase())}</td>
+            <td dir="ltr">
+              {item.likelihood}×{item.impact}={item.score}
+            </td>
+            <td>{item.justification}</td>
+          </tr>
         ))}
       </Table>
+      <h3 className="section-title">{t('treatmentPlan')}</h3>
       <Table headers={[t('kind'), t('treatmentPlan')]}>
-        {risk.treatments.map((item) => <tr key={item.id}><td>{item.strategy}</td><td>{item.plan}</td></tr>)}
+        {risk.treatments.map((item) => (
+          <tr key={item.id}>
+            <td>{status(item.strategy.toUpperCase())}</td>
+            <td>{item.plan}</td>
+          </tr>
+        ))}
       </Table>
+      <h3 className="section-title">{t('acceptRisk')}</h3>
       <Table headers={[t('residual'), t('acceptanceRationale'), t('expiresAt')]}>
         {risk.acceptances.map((item) => (
-          <tr key={item.id}><td>{item.residualScore}</td><td>{item.rationale}</td><td>{formatDateTime(item.expiresAt)}{item.escalatedAt ? ` · ${t('status')}` : ''}</td></tr>
+          <tr key={item.id}>
+            <td>{item.residualScore}</td>
+            <td>{item.rationale}</td>
+            <td>
+              {formatDateTime(item.expiresAt)}
+              {item.escalatedAt ? ` · ${t('status')}` : ''}
+            </td>
+          </tr>
         ))}
       </Table>
-      {access.can('risk.manage') ? (
-        <form className="panel form-grid" onSubmit={(event: FormEvent<HTMLFormElement>) => {
-          event.preventDefault();
-          const form = new FormData(event.currentTarget);
-          treat.mutate({ strategy: 'MITIGATE', plan: String(form.get('plan') ?? '') });
-        }}>
-          <FormField id="treatPlan" label={t('treatmentPlan')}><input id="treatPlan" className="field" name="plan" required /></FormField>
-          <button type="submit">{t('treatRisk')}</button>
-        </form>
-      ) : null}
-      {access.can('risk.accept') ? (
-        <form className="panel form-grid" onSubmit={(event: FormEvent<HTMLFormElement>) => {
-          event.preventDefault();
-          const form = new FormData(event.currentTarget);
-          accept.mutate({
-            rationale: String(form.get('rationale') ?? ''),
-            expiresAt: String(form.get('expiresAt') ?? ''),
-            appetite: 12,
-            compensating: String(form.get('compensating') ?? '') || undefined,
-          });
-        }}>
-          <FormField id="acceptRationale" label={t('acceptanceRationale')}><input id="acceptRationale" className="field" name="rationale" required /></FormField>
-          <FormField id="acceptExpiry" label={t('expiresAt')}><input id="acceptExpiry" className="field" name="expiresAt" type="datetime-local" required /></FormField>
-          <FormField id="compensating" label={t('treatmentPlan')}><input id="compensating" className="field" name="compensating" /></FormField>
-          <button type="submit">{t('acceptRisk')}</button>
-        </form>
-      ) : null}
     </div>
   );
 }

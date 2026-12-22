@@ -1,11 +1,28 @@
 import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { api, downloadFile } from '../lib/api';
 import { sentenceCase, type Analytics } from '../lib/analytics';
-import { ActivityLine, ColumnChart, GroupedBars, HorizontalBars, LollipopChart, Metric, StackedStatus } from '../components/charts';
+import {
+  ActivityLine,
+  ColumnChart,
+  GroupedBars,
+  HorizontalBars,
+  LollipopChart,
+  Metric,
+  StackedStatus,
+} from '../components/charts';
 import { todayIso } from '../lib/dates';
-import { DateInput, Empty, ErrorText, FilterBar, FilterField, LoadingBlock, PageHeader, Table } from '../components/ui';
+import {
+  DateInput,
+  Empty,
+  ErrorText,
+  FilterBar,
+  FilterField,
+  LoadingBlock,
+  PageHeader,
+  Table,
+} from '../components/ui';
 import { useI18n } from '../i18n/I18nProvider';
 
 function daysUntil(value: string | null) {
@@ -14,13 +31,29 @@ function daysUntil(value: string | null) {
 }
 
 export function ReportsPage() {
-  const [persona, setPersona] = useState("audit-manager");
+  const [persona, setPersona] = useState('audit-manager');
   const { t, formatDate, locale } = useI18n();
   const [from, setFrom] = useState(() => todayIso(-13));
   const [to, setTo] = useState(() => todayIso());
+  const [format, setFormat] = useState('pdf');
+  const download = useMutation({
+    mutationFn: async () => {
+      const snapshot = await api<{ id: string }>('/reports/snapshots', {
+        method: 'POST',
+        body: JSON.stringify({ persona, from, to }),
+      });
+      return downloadFile(
+        '/reports/snapshots/' + snapshot.id + '/export' + (format === 'csv' ? '' : '.' + format),
+        'readiness-report.' + format,
+      );
+    },
+  });
   const query = useQuery({
     queryKey: ['report', from, to],
-    queryFn: () => api<Analytics>(`/reports/analytics${from || to ? `?${new URLSearchParams({ ...(from ? { from } : {}), ...(to ? { to } : {}) })}` : ''}`),
+    queryFn: () =>
+      api<Analytics>(
+        `/reports/analytics${from || to ? `?${new URLSearchParams({ ...(from ? { from } : {}), ...(to ? { to } : {}) })}` : ''}`,
+      ),
   });
   if (query.isLoading) return <LoadingBlock label={t('loadingReport')} />;
   if (query.error) return <ErrorText error={query.error} />;
@@ -33,23 +66,44 @@ export function ReportsPage() {
         scope={t('reportScope')}
         actions={
           <>
-            <select className="field no-print" aria-label={t('reportTitle')} value={persona} onChange={event => setPersona(event.target.value)}>
+            <select
+              className="field no-print"
+              disabled={format === 'csv'}
+              aria-label={locale === 'fa' ? 'مخاطب گزارش' : 'Report audience'}
+              value={persona}
+              onChange={(event) => setPersona(event.target.value)}
+            >
               <option value="audit-manager">{locale === 'fa' ? 'مدیر ممیزی' : 'Audit manager'}</option>
-              <option value="ceo">CEO</option><option value="ciso">CISO</option>
+              <option value="ceo">CEO</option>
+              <option value="ciso">CISO</option>
             </select>
             <button className="btn no-print" type="button" onClick={() => window.print()}>
               {t('printReport')}
             </button>
-            {['csv', 'pdf', 'docx'].map(ext => (
-              <button key={ext} className="btn no-print" type="button" onClick={() => {
-                void api<{ id: string }>('/reports/snapshots', {
-                  method: 'POST', body: JSON.stringify({ persona, from, to }),
-                }).then(snapshot => downloadFile('/reports/snapshots/' + snapshot.id + '/export' + (ext === 'csv' ? '' : '.' + ext), 'readiness-report.' + ext));
-              }}>{ext === 'csv' ? t('exportCsv') : ext.toUpperCase()}</button>
-            ))}
+            <select
+              className="field no-print"
+              aria-label={locale === 'fa' ? 'نوع فایل' : 'File format'}
+              value={format}
+              onChange={(event) => setFormat(event.target.value)}
+            >
+              {['pdf', 'docx', 'csv'].map((ext) => (
+                <option value={ext} key={ext}>
+                  {ext.toUpperCase()}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              className="btn-primary no-print"
+              disabled={download.isPending}
+              onClick={() => download.mutate()}
+            >
+              {locale === 'fa' ? 'دریافت گزارش' : 'Download report'}
+            </button>
           </>
         }
       />
+      <ErrorText error={download.error} />
       <FilterBar>
         <FilterField label={t('activityFrom')}>
           <DateInput value={from} onChange={(event) => setFrom(event.target.value)} />
@@ -103,7 +157,11 @@ export function ReportsPage() {
       <h3 className="report-section">{t('reviewAndFindings')}</h3>
       <div className="chart-grid">
         <ColumnChart title={t('evidenceByStatus')} scope={t('lifecycle')} rows={report.evidenceByStatus} />
-        <StackedStatus title={t('findingsByStatus')} scope={t('findingsRemediation')} rows={report.findingsByStatus ?? []} />
+        <StackedStatus
+          title={t('findingsByStatus')}
+          scope={t('findingsRemediation')}
+          rows={report.findingsByStatus ?? []}
+        />
       </div>
       <div className="chart-grid">
         <LollipopChart title={t('findingsBySeverity')} scope={t('allFindings')} rows={report.findingsBySeverity} />
@@ -111,8 +169,16 @@ export function ReportsPage() {
       </div>
       <h3 className="report-section">{t('ledgerWork')}</h3>
       <div className="chart-grid">
-        <StackedStatus title={t('documentsByStatus')} scope={t('processingState')} rows={report.documentsByStatus} />
-        <ColumnChart title={t('remediationByStatus')} scope={t('actionsOnFindings')} rows={report.remediationsByStatus} />
+        <StackedStatus
+          title={t('documentsByStatus')}
+          scope={t('processingState')}
+          rows={report.documentsByStatus}
+        />
+        <ColumnChart
+          title={t('remediationByStatus')}
+          scope={t('actionsOnFindings')}
+          rows={report.remediationsByStatus}
+        />
       </div>
       <h3 className="report-section">{t('activity')}</h3>
       <div className="chart-grid">

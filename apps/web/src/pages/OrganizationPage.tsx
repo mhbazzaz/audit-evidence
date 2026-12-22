@@ -1,10 +1,17 @@
+import { RecordTable as Table, ActionDialog, Views } from '../components/Workspace';
 import { FormEvent, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../lib/api';
-import { ErrorText, FormField, PageHeader, Table } from '../components/ui';
+import { ErrorText, FormField, PageHeader } from '../components/ui';
 import { useI18n } from '../i18n/I18nProvider';
 
-type Unit = { id: string; code: string; name: string; parentId: string | null; _count: { members: number; children: number } };
+type Unit = {
+  id: string;
+  code: string;
+  name: string;
+  parentId: string | null;
+  _count: { members: number; children: number };
+};
 type Classification = { id: string; code: string; name: string; rank: number };
 type Asset = { id: string; code: string; name: string; unit: { name: string } | null };
 
@@ -44,103 +51,159 @@ export function OrganizationPage() {
   async function onUnit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
-    await createUnit.mutateAsync({
+    createUnit.mutate({
       code: String(data.get('code')),
       name: String(data.get('name')),
       parentId: String(data.get('parentId') || '') || undefined,
     });
-    event.currentTarget.reset();
   }
 
   async function onMember(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
-    await addMember.mutateAsync({ unitId: String(data.get('unitId')), userId: String(data.get('userId')) });
+    addMember.mutate({ unitId: String(data.get('unitId')), userId: String(data.get('userId')) });
   }
 
   async function onAsset(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
-    await createAsset.mutateAsync({
+    createAsset.mutate({
       code: String(data.get('code')),
       name: String(data.get('name')),
       unitId: String(data.get('unitId') || '') || undefined,
     });
-    event.currentTarget.reset();
   }
 
   return (
-    <div>
+    <div className="workspace">
       <PageHeader title={t('organization')} scope={t('organizationScope')} />
       <ErrorText error={error || units.error || classifications.error || assets.error} />
-      <h3 className="section-title">{t('units')}</h3>
-      {units.data ? (
-        <Table headers={[t('code'), t('name'), t('members'), t('parent')]}>
-          {units.data.map((unit) => (
-            <tr key={unit.id} className="border-b border-[var(--rule)]">
-              <td>{unit.code}</td>
-              <td>{unit.name}</td>
-              <td>{unit._count.members}</td>
-              <td>{units.data.find((item) => item.id === unit.parentId)?.name ?? '—'}</td>
-            </tr>
-          ))}
-        </Table>
-      ) : null}
-      <form className="stack-form mt-4" onSubmit={onUnit}>
-        <FormField id="unitCode" label={t('code')}><input id="unitCode" className="field" name="code" required /></FormField>
-        <FormField id="unitName" label={t('name')}><input id="unitName" className="field" name="name" required /></FormField>
-        <FormField id="unitParent" label={t('parent')}>
-          <select id="unitParent" className="field" name="parentId" defaultValue="">
-            <option value="">{t('rootUnit')}</option>
-            {units.data?.map((unit) => <option key={unit.id} value={unit.id}>{unit.name}</option>)}
-          </select>
-        </FormField>
-        <button className="btn-primary" type="submit">{t('saveUnit')}</button>
-      </form>
-      <form className="inline-form mt-4" onSubmit={onMember}>
-        <select className="field" name="unitId" required>
-          {units.data?.map((unit) => <option key={unit.id} value={unit.id}>{unit.name}</option>)}
-        </select>
-        <select className="field" name="userId" required>
-          {users.data?.map((user) => <option key={user.id} value={user.id}>{user.displayName}</option>)}
-        </select>
-        <button className="btn" type="submit">{t('addMember')}</button>
-      </form>
-      <h3 className="section-title mt-6">{t('classifications')}</h3>
-      {classifications.data ? (
-        <Table headers={[t('code'), t('name'), t('rank')]}>
-          {classifications.data.map((item) => (
-            <tr key={item.id} className="border-b border-[var(--rule)]">
-              <td>{item.code}</td>
-              <td>{item.name}</td>
-              <td>{item.rank}</td>
-            </tr>
-          ))}
-        </Table>
-      ) : null}
-      <h3 className="section-title mt-6">{t('assets')}</h3>
-      {assets.data ? (
-        <Table headers={[t('code'), t('name'), t('units')]}>
-          {assets.data.map((item) => (
-            <tr key={item.id} className="border-b border-[var(--rule)]">
-              <td>{item.code}</td>
-              <td>{item.name}</td>
-              <td>{item.unit?.name ?? '—'}</td>
-            </tr>
-          ))}
-        </Table>
-      ) : null}
-      <form className="stack-form mt-4" onSubmit={onAsset}>
-        <FormField id="assetCode" label={t('code')}><input id="assetCode" className="field" name="code" required /></FormField>
-        <FormField id="assetName" label={t('name')}><input id="assetName" className="field" name="name" required /></FormField>
-        <FormField id="assetUnit" label={t('units')}>
-          <select id="assetUnit" className="field" name="unitId" defaultValue="">
-            <option value="">{t('rootUnit')}</option>
-            {units.data?.map((unit) => <option key={unit.id} value={unit.id}>{unit.name}</option>)}
-          </select>
-        </FormField>
-        <button className="btn-primary" type="submit">{t('saveAsset')}</button>
-      </form>
+      <Views
+        sections={[
+          {
+            title: t('units'),
+            content: (
+              <>
+                {units.data ? (
+                  <Table headers={[t('code'), t('name'), t('members'), t('parent')]}>
+                    {units.data.map((unit) => (
+                      <tr key={unit.id} className="border-b border-[var(--rule)]">
+                        <td>{unit.code}</td>
+                        <td>{unit.name}</td>
+                        <td>{unit._count.members}</td>
+                        <td>{units.data.find((item) => item.id === unit.parentId)?.name ?? '—'}</td>
+                      </tr>
+                    ))}
+                  </Table>
+                ) : null}
+                <ActionDialog title={t('newUnit')} mutation={createUnit}>
+                  <form className="task-form" onSubmit={onUnit}>
+                    <FormField id="unitCode" label={t('code')}>
+                      <input id="unitCode" className="field" name="code" required />
+                    </FormField>
+                    <FormField id="unitName" label={t('name')}>
+                      <input id="unitName" className="field" name="name" required />
+                    </FormField>
+                    <FormField id="unitParent" label={t('parent')}>
+                      <select id="unitParent" className="field" name="parentId" defaultValue="">
+                        <option value="">{t('rootUnit')}</option>
+                        {units.data?.map((unit) => (
+                          <option key={unit.id} value={unit.id}>
+                            {unit.name}
+                          </option>
+                        ))}
+                      </select>
+                    </FormField>
+                    <button className="btn-primary" type="submit">
+                      {t('saveUnit')}
+                    </button>
+                  </form>
+                </ActionDialog>
+                <ActionDialog title={t('addMember')} mutation={addMember} secondary>
+                  <form className="task-form" onSubmit={onMember}>
+                    <select aria-label={t('units')} className="field" name="unitId" required>
+                      {units.data?.map((unit) => (
+                        <option key={unit.id} value={unit.id}>
+                          {unit.name}
+                        </option>
+                      ))}
+                    </select>
+                    <select aria-label={t('members')} className="field" name="userId" required>
+                      {users.data?.map((user) => (
+                        <option key={user.id} value={user.id}>
+                          {user.displayName}
+                        </option>
+                      ))}
+                    </select>
+                    <button className="btn" type="submit">
+                      {t('addMember')}
+                    </button>
+                  </form>
+                </ActionDialog>
+              </>
+            ),
+          },
+          {
+            title: t('classifications'),
+            content: (
+              <>
+                {classifications.data ? (
+                  <Table headers={[t('code'), t('name'), t('rank')]}>
+                    {classifications.data.map((item) => (
+                      <tr key={item.id} className="border-b border-[var(--rule)]">
+                        <td>{item.code}</td>
+                        <td>{item.name}</td>
+                        <td>{item.rank}</td>
+                      </tr>
+                    ))}
+                  </Table>
+                ) : null}
+              </>
+            ),
+          },
+          {
+            title: t('assets'),
+            content: (
+              <>
+                {assets.data ? (
+                  <Table headers={[t('code'), t('name'), t('units')]}>
+                    {assets.data.map((item) => (
+                      <tr key={item.id} className="border-b border-[var(--rule)]">
+                        <td>{item.code}</td>
+                        <td>{item.name}</td>
+                        <td>{item.unit?.name ?? '—'}</td>
+                      </tr>
+                    ))}
+                  </Table>
+                ) : null}
+                <ActionDialog title={t('newAsset')} mutation={createAsset}>
+                  <form className="task-form" onSubmit={onAsset}>
+                    <FormField id="assetCode" label={t('code')}>
+                      <input id="assetCode" className="field" name="code" required />
+                    </FormField>
+                    <FormField id="assetName" label={t('name')}>
+                      <input id="assetName" className="field" name="name" required />
+                    </FormField>
+                    <FormField id="assetUnit" label={t('units')}>
+                      <select id="assetUnit" className="field" name="unitId" defaultValue="">
+                        <option value="">{t('rootUnit')}</option>
+                        {units.data?.map((unit) => (
+                          <option key={unit.id} value={unit.id}>
+                            {unit.name}
+                          </option>
+                        ))}
+                      </select>
+                    </FormField>
+                    <button className="btn-primary" type="submit">
+                      {t('saveAsset')}
+                    </button>
+                  </form>
+                </ActionDialog>
+              </>
+            ),
+          },
+        ]}
+      />
     </div>
   );
 }

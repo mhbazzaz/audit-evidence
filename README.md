@@ -27,6 +27,8 @@ This starts a local demo with published service ports and development credential
 The [launcher](scripts/start-local.mjs) creates a missing `.env` from `.env.example`, installs locked dependencies, starts the seven Compose services, waits for Keycloak, applies migrations and seeds Demo Bank only if there are no organizations. It downloads missing Ollama models, builds and launches the API and runs the web app with Vite. First startup needs internet access and may download several GB. The default workflow engine is local even though Zeebe starts.
 
 - Run `npm start` again after stopping. Existing settings, organizations and models are reused. Restart after editing API code.
+- If port 3000 is busy, the launcher tries ports 3001 through 3010 and adjusts the web proxy for this run. Use the API URL printed at startup.
+- To reclaim the preferred API port on macOS or Linux, run `npm start -- --kill-port` in a terminal with `lsof` installed. Check the process name and PID before answering yes. The launcher sends SIGTERM only to a single listener owned by your user. Press Enter to leave it running.
 - Run `npm start -- --skip-models` to skip model downloads. The assistant needs both models.
 - Run `npm start -- --reinstall` to reinstall dependencies from the lockfile.
 - Press Ctrl+C to stop the API and web app. Run `npm run infra:down` to stop the containers and keep the data volumes.

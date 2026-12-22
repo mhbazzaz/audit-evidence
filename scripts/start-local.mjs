@@ -5,6 +5,7 @@ import { constants, copyFileSync, existsSync, readFileSync, writeFileSync } from
 import { createRequire } from 'node:module';
 import { createServer } from 'node:net';
 import { dirname, join } from 'node:path';
+import { createInterface } from 'node:readline/promises';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
@@ -35,19 +36,73 @@ async function checkPort(port) {
   });
 }
 
+function listener(port) {
+  const result = spawnSync('lsof', ['-nP', '-iTCP:' + port, '-sTCP:LISTEN', '-Fpcu'], { encoding: 'utf8' });
+  if (result.status !== 0 || result.stderr) return;
+  const records = result.stdout.trim().split(/(?=^p\d+$)/m);
+  if (records.length !== 1) return;
+  const pid = Number(result.stdout.match(/^p(\d+)$/m)?.[1]);
+  const uid = Number(result.stdout.match(/^u(\d+)$/m)?.[1]);
+  const name = result.stdout.match(/^c(.+)$/m)?.[1];
+  if (!name || !Number.isSafeInteger(pid) || pid <= 1 || pid === process.pid || pid === process.ppid ||
+      uid !== process.getuid?.()) return;
+  return { pid, name: name.replace(/[^\w .+-]/g, '?') };
+}
+
+async function offerToStop(port) {
+  const target = listener(port);
+  if (!target || !process.stdin.isTTY || !process.stdout.isTTY) {
+    log('Skipping shutdown. Requires a terminal, lsof and one listener owned by your user.');
+    return false;
+  }
+  const prompt = createInterface({ input: process.stdin, output: process.stdout });
+  try {
+    const answer = await prompt.question(`Stop ${target.name} (PID ${target.pid}) on port ${port} with SIGTERM? [y/N] `);
+    if (!/^y(es)?$/i.test(answer.trim())) return false;
+  } finally {
+    prompt.close();
+  }
+  const current = listener(port);
+  if (current?.pid !== target.pid || current.name !== target.name) {
+    log('Listener changed. No signal sent.');
+    return true;
+  }
+  try {
+    process.kill(target.pid, 'SIGTERM');
+  } catch (error) {
+    if (error.code !== 'ESRCH') throw error;
+  }
+  for (let attempt = 0; attempt < 30; attempt++) {
+    await sleep(100);
+    if (await available(port)) return true;
+  }
+  log(`Port ${port} is still busy. Skipping forced shutdown.`);
+  return false;
+}
+
+async function available(port) {
+  try {
+    await checkPort(port);
+    return true;
+  } catch (error) {
+    if (error.code !== 'EADDRINUSE') throw error;
+    return false;
+  }
+}
+
 async function selectApiPort() {
   const preferred = Number(env.API_PORT ?? 3000);
   if (!Number.isInteger(preferred) || preferred < 1 || preferred > 65535 || preferred === 5173) {
     throw new Error('Set API_PORT to a valid port other than 5173.');
   }
-  const last = preferred === 3000 ? 3010 : preferred;
-  for (let port = preferred; port <= last; port++) {
-    try {
-      await checkPort(port);
-      if (port !== preferred) log(`Port 3000 is busy. Using API port ${port} for this run.`);
-      return port;
-    } catch (error) {
-      if (error.code !== 'EADDRINUSE') throw error;
+  if (await available(preferred)) return preferred;
+  if (flags.has('--kill-port') && await offerToStop(preferred) && await available(preferred)) return preferred;
+  if (preferred === 3000) {
+    for (let port = 3001; port <= 3010; port++) {
+      if (await available(port)) {
+        log(`Port 3000 is busy. Using API port ${port} for this run.`);
+        return port;
+      }
     }
   }
   throw new Error('API port unavailable. Set API_PORT to a free port in .env.');
@@ -137,8 +192,8 @@ async function main() {
     throw new Error(`Node.js 22.12 or later is required. Found ${process.version}. With nvm, run "nvm install 22" and "nvm use 22", then retry npm start.`);
   }
   process.chdir(root);
-  if (!env.npm_execpath || [...flags].some(flag => !['--skip-models', '--reinstall'].includes(flag))) {
-    throw new Error('Usage: npm start [-- --skip-models --reinstall]');
+  if (!env.npm_execpath || [...flags].some(flag => !['--skip-models', '--reinstall', '--kill-port'].includes(flag))) {
+    throw new Error('Usage: npm start [-- --skip-models --reinstall --kill-port]');
   }
   if (!existsSync('.env')) {
     copyFileSync('.env.example', '.env', constants.COPYFILE_EXCL);

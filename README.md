@@ -12,19 +12,22 @@ Full documentation lives in [`docs/`](docs/README.md):
 - [Operations](docs/operations.md)
 - [API](docs/api.md)
 
-## Quick start
+## Start the entire app locally
+
+Install Node.js 22.12+ with npm and Docker Compose v2 with support for `up --wait` and `--wait-timeout`. Start Docker and allow at least 8 GB of available memory. From the repository root run
 
 ```sh
-cp .env.example .env
-docker compose up -d
-npm install
-npm run db:generate
-npm run db:migrate
-npm run db:seed
-docker compose exec ollama ollama pull nomic-embed-text
-docker compose exec ollama ollama pull llama3.2:3b
-npm run dev:api
-npm run dev:web
+npm start
 ```
 
-Open http://localhost:5173. Local demo users are listed in [docs/getting-started.md](docs/getting-started.md).
+Open [the web app](http://localhost:5173) after the launcher prints the URL. On a new demo installation sign in as `admin` with `Admin123!`. See [demo accounts](docs/getting-started.md) and [API documentation](http://localhost:3000/api/docs).
+
+This starts a local demo with published service ports and development credentials. Use an isolated development machine. Keep the sample ports and local database settings. Never point the launcher at production data.
+
+The [launcher](scripts/start-local.mjs) creates a missing `.env` from `.env.example`, installs locked dependencies, starts the seven Compose services, waits for Keycloak, applies migrations and seeds Demo Bank only if there are no organizations. It downloads missing Ollama models, builds and launches the API and runs the web app with Vite. First startup needs internet access and may download several GB. The default workflow engine is local even though Zeebe starts.
+
+- Run `npm start` again after stopping. Existing settings, organizations and models are reused. Restart after editing API code.
+- Run `npm start -- --skip-models` to skip model downloads. The assistant needs both models.
+- Run `npm start -- --reinstall` to reinstall dependencies from the lockfile.
+- Press Ctrl+C to stop the API and web app. Run `npm run infra:down` to stop the containers and keep the data volumes.
+- If startup fails, check `docker compose ps` and `docker compose logs --tail=80`. Check [readiness](http://localhost:3000/api/v1/ready) after the API starts.

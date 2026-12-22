@@ -26,6 +26,8 @@ This starts a local demo with published service ports and development credential
 
 The [launcher](scripts/start-local.mjs) creates a missing `.env` from `.env.example`, installs locked dependencies, starts the seven Compose services, waits for Keycloak, applies migrations and seeds Demo Bank only if there are no organizations. It downloads missing Ollama models, builds and launches the API and runs the web app with Vite. First startup needs internet access and may download several GB. The default workflow engine is local even though Zeebe starts.
 
+- Run `npm start -- --seed` to apply pending migrations and add missing Demo Bank records even if an organization exists. Existing users, permissions, role assignments and edited records are preserved. The seed runs in one transaction. A demo identity bound to a different organization cancels the seed.
+- Run `npm start -- --db-only --seed` to start only PostgreSQL, apply migrations and seed without launching the app. Omit `--seed` to seed only on an empty installation. PostgreSQL stays running.
 - Run `npm start` again after stopping. Existing settings, organizations and models are reused. Restart after editing API code.
 - If port 3000 is busy, the launcher tries ports 3001 through 3010 and adjusts the web proxy for this run. Use the API URL printed at startup.
 - To reclaim occupied web or API ports on macOS or Linux, run `npm start -- --kill-port` in a terminal with `lsof` installed. Check the process name and PID before answering yes. The launcher sends SIGTERM only to a single listener owned by your user. Press Enter to leave it running.

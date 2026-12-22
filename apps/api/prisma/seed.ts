@@ -1,7 +1,7 @@
-import { PrismaClient } from '@prisma/client';
+import { Prisma, PrismaClient } from '@prisma/client';
 import { PERMISSIONS, ROLE_PERMISSIONS } from '../src/domain/permissions';
 
-const prisma = new PrismaClient();
+const db = new PrismaClient();
 
 const USERS = [
   {
@@ -30,10 +30,10 @@ const USERS = [
   },
 ];
 
-async function main() {
+async function seed(prisma: Prisma.TransactionClient) {
   const organization = await prisma.organization.upsert({
     where: { slug: 'demo-bank' },
-    update: { name: 'Demo Bank' },
+    update: {},
     create: { name: 'Demo Bank', slug: 'demo-bank' },
   });
 
@@ -52,40 +52,22 @@ async function main() {
     const role = await prisma.role.upsert({
       where: { organizationId_name: { organizationId: organization.id, name } },
       update: {},
-      create: { organizationId: organization.id, name, system: true, description: `${name} role` },
-    });
-    roles[name] = role.id;
-    await prisma.rolePermission.deleteMany({ where: { roleId: role.id } });
-    await prisma.rolePermission.createMany({
-      data: codes.map((code) => ({ roleId: role.id, permissionId: permissionByCode[code] })),
-    });
-  }
-
-  const userIds: Record<string, string> = {};
-  for (const item of USERS) {
-    const user = await prisma.user.upsert({
-      where: { keycloakSub: item.keycloakSub },
-      update: { displayName: item.displayName, email: item.email, organizationId: organization.id },
       create: {
-        organizationId: organization.id,
-        keycloakSub: item.keycloakSub,
-        email: item.email,
-        displayName: item.displayName,
+        organizationId: organization.id, name, system: true, description: `${name} role`,
+        permissions: { create: codes.map((code) => ({ permissionId: permissionByCode[code] })) },
       },
     });
-    userIds[item.role] = user.id;
-    await prisma.userRole.deleteMany({ where: { userId: user.id } });
-    await prisma.userRole.create({ data: { userId: user.id, roleId: roles[item.role] } });
+    roles[name] = role.id;
   }
 
   const root = await prisma.organizationUnit.upsert({
     where: { organizationId_code: { organizationId: organization.id, code: 'ROOT' } },
-    update: { name: organization.name },
+    update: {},
     create: { organizationId: organization.id, code: 'ROOT', name: organization.name },
   });
   await prisma.organizationUnit.upsert({
     where: { organizationId_code: { organizationId: organization.id, code: 'TECH' } },
-    update: { name: 'Technology Operations', parentId: root.id },
+    update: {},
     create: { organizationId: organization.id, code: 'TECH', name: 'Technology Operations', parentId: root.id },
   });
   for (const classification of [
@@ -96,22 +78,32 @@ async function main() {
   ]) {
     await prisma.dataClassification.upsert({
       where: { organizationId_code: { organizationId: organization.id, code: classification.code } },
-      update: { name: classification.name, rank: classification.rank },
+      update: {},
       create: { organizationId: organization.id, ...classification },
     });
   }
-  for (const userId of Object.values(userIds)) {
-    await prisma.user.update({ where: { id: userId }, data: { primaryUnitId: root.id, clearanceRank: 100 } });
-    await prisma.unitMembership.upsert({
-      where: { userId_unitId: { userId, unitId: root.id } },
-      update: {},
-      create: { userId, unitId: root.id },
+  const userIds: Record<string, string> = {};
+  for (const item of USERS) {
+    const existing = await prisma.user.findUnique({ where: { keycloakSub: item.keycloakSub } });
+    if (existing && existing.organizationId !== organization.id) {
+      throw new Error('Demo identity already belongs to another organization. Seeding cancelled.');
+    }
+    const user = existing ?? await prisma.user.create({
+      data: {
+        organizationId: organization.id,
+        keycloakSub: item.keycloakSub,
+        email: item.email,
+        displayName: item.displayName,
+        primaryUnitId: root.id,
+        clearanceRank: 100,
+      },
     });
+    userIds[item.role] = user.id;
+    if (!existing) {
+      await prisma.userRole.create({ data: { userId: user.id, roleId: roles[item.role] } });
+      await prisma.unitMembership.create({ data: { userId: user.id, unitId: root.id } });
+    }
   }
-  await prisma.document.updateMany({ where: { organizationId: organization.id, unitId: null }, data: { unitId: root.id } });
-  await prisma.evidence.updateMany({ where: { organizationId: organization.id, unitId: null }, data: { unitId: root.id } });
-  await prisma.audit.updateMany({ where: { organizationId: organization.id, unitId: null }, data: { unitId: root.id } });
-  await prisma.finding.updateMany({ where: { organizationId: organization.id, unitId: null }, data: { unitId: root.id } });
 
   const iso27001 = await prisma.standard.upsert({
     where: { organizationId_code_version: { organizationId: organization.id, code: 'ISO27001', version: '2022' } },
@@ -146,7 +138,7 @@ async function main() {
   for (const item of requirements) {
     const requirement = await prisma.requirement.upsert({
       where: { standardId_code: { standardId: item.standardId, code: item.code } },
-      update: { title: item.title, description: item.description },
+      update: {},
       create: { ...item, organizationId: organization.id },
     });
     requirementIds[item.code] = requirement.id;
@@ -187,7 +179,7 @@ async function main() {
   for (const item of controls) {
     const control = await prisma.control.upsert({
       where: { standardId_code: { standardId: item.standardId, code: item.code } },
-      update: { title: item.title, description: item.description },
+      update: {},
       create: {
         organizationId: organization.id,
         standardId: item.standardId,
@@ -244,7 +236,7 @@ async function main() {
   async function upsertEvidence(title: string, status: 'APPROVED' | 'UNDER_REVIEW' | 'DRAFT', controlCode: string, documentId: string, validUntil?: Date) {
     const existing = await prisma.evidence.findFirst({ where: { organizationId: organization.id, title } });
     if (existing) return existing;
-    return prisma.evidence.create({
+    const created = await prisma.evidence.create({
       data: {
         organizationId: organization.id,
         title,
@@ -258,25 +250,11 @@ async function main() {
         history: { create: { toStatus: status, comment: 'Seeded' } },
       },
     });
+    if (status !== 'DRAFT') await pinSeedSubmission(created.id, status);
+    return created;
   }
 
-  async function pinSeedSubmission(evidenceId: string, status: 'APPROVED' | 'UNDER_REVIEW' | 'DRAFT') {
-    if (status === 'DRAFT') return;
-    const existing = await prisma.evidenceSubmission.findFirst({
-      where: { evidenceId },
-      include: { documents: true },
-    });
-    if (existing) {
-      const seedOnly = existing.documents.every((document) => document.checksum === 'seed' && document.version === 1);
-      if (seedOnly) {
-        await prisma.evidenceSubmission.update({
-          where: { id: existing.id },
-          data: { integrity: 'PINNED' },
-        });
-      }
-      await prisma.evidence.update({ where: { id: evidenceId }, data: { currentSubmissionId: existing.id } });
-      return;
-    }
+  async function pinSeedSubmission(evidenceId: string, status: 'APPROVED' | 'UNDER_REVIEW') {
     const evidence = await prisma.evidence.findFirstOrThrow({
       where: { id: evidenceId },
       include: {
@@ -331,15 +309,13 @@ async function main() {
     policyDoc.id,
     new Date('2027-03-12'),
   );
-  await pinSeedSubmission(policyEvidence.id, 'APPROVED');
-  const scanEvidence = await upsertEvidence(
+  await upsertEvidence(
     'Q4 2026 internet banking vulnerability scan',
     'UNDER_REVIEW',
     'CTL-VULN-02',
     scanDoc.id,
     new Date('2027-02-02'),
   );
-  await pinSeedSubmission(scanEvidence.id, 'UNDER_REVIEW');
 
   const existingMonitoring = await prisma.audit.findFirst({
     where: { organizationId: organization.id, name: 'Continuous monitoring' },
@@ -430,7 +406,7 @@ async function main() {
 
   await prisma.slaPolicy.upsert({
     where: { organizationId_name_revision: { organizationId: organization.id, name: 'Default request SLA', revision: 1 } },
-    update: { active: true },
+    update: {},
     create: {
       organizationId: organization.id,
       name: 'Default request SLA',
@@ -451,10 +427,9 @@ async function main() {
     privilegedDoc.id,
     new Date('2027-03-31'),
   );
-  await pinSeedSubmission(privilegedEvidence.id, 'APPROVED');
   const common = await prisma.commonControl.upsert({
     where: { organizationId_code: { organizationId: organization.id, code: 'CC-PRIV-01' } },
-    update: { title: 'Privileged access review' },
+    update: {},
     create: {
       organizationId: organization.id,
       code: 'CC-PRIV-01',
@@ -498,7 +473,7 @@ async function main() {
 
   await prisma.qualityRubric.upsert({
     where: { organizationId_name_revision: { organizationId: organization.id, name: 'Default evidence quality', revision: 1 } },
-    update: { active: true },
+    update: {},
     create: {
       organizationId: organization.id,
       name: 'Default evidence quality',
@@ -507,14 +482,12 @@ async function main() {
     },
   });
 
-  console.log('Seeded Demo Bank');
 }
 
-main()
+db.$transaction(seed, { timeout: 60000 })
+  .then(() => console.log('Seeded Demo Bank'))
   .catch((error) => {
     console.error(error);
-    process.exit(1);
+    process.exitCode = 1;
   })
-  .finally(async () => {
-    await prisma.$disconnect();
-  });
+  .finally(() => db.$disconnect());

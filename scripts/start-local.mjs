@@ -140,6 +140,7 @@ function install() {
 
 async function prepareDatabase() {
   npm('run', 'db:generate');
+  log('Applying pending Prisma migrations…');
   npm('run', 'db:migrate');
   const apiRequire = createRequire(join(root, 'apps/api/package.json'));
   const { PrismaClient } = apiRequire('@prisma/client');
@@ -150,8 +151,12 @@ async function prepareDatabase() {
   } finally {
     await db.$disconnect();
   }
-  if (existing) log('Existing organization found. Skipping demo seed.');
-  else npm('run', 'db:seed');
+  if (existing && !flags.has('--seed')) {
+    log('Existing organization found. Use --seed to add missing demo records.');
+    return;
+  }
+  log('Seeding Demo Bank…');
+  npm('run', 'db:seed');
 }
 
 function prepareModels() {
@@ -209,8 +214,8 @@ async function main() {
     throw new Error(`Node.js 22.12 or later is required. Found ${process.version}. With nvm, run "nvm install 22" and "nvm use 22", then retry npm start.`);
   }
   process.chdir(root);
-  if (!env.npm_execpath || [...flags].some(flag => !['--skip-models', '--reinstall', '--kill-port'].includes(flag))) {
-    throw new Error('Usage: npm start [-- --skip-models --reinstall --kill-port]');
+  if (!env.npm_execpath || [...flags].some(flag => !['--skip-models', '--reinstall', '--kill-port', '--seed', '--db-only'].includes(flag))) {
+    throw new Error('Usage: npm start [-- --skip-models --reinstall --kill-port --seed --db-only]');
   }
   if (!existsSync('.env')) {
     copyFileSync('.env.example', '.env', constants.COPYFILE_EXCL);
@@ -223,6 +228,15 @@ async function main() {
       || [...db.searchParams.keys()].some(key => key !== 'schema') || (db.searchParams.get('schema') || 'public') !== 'public') {
     throw new Error('Use the local Compose database and development settings from .env.example.');
   }
+  run('docker', ['compose', 'version']);
+  if (!run('docker', ['info'], { quiet: true })) throw new Error('Start Docker Desktop or the Docker daemon first.');
+  install();
+  if (flags.has('--db-only')) {
+    compose('up', '-d', '--wait', '--wait-timeout', '360', 'postgres');
+    await prepareDatabase();
+    log('Database ready. PostgreSQL is running.');
+    return;
+  }
   if (env.WEB_ORIGIN !== 'http://localhost:5173') {
     throw new Error('The demo login requires WEB_ORIGIN=http://localhost:5173.');
   }
@@ -230,9 +244,6 @@ async function main() {
   env.API_PORT = String(await selectApiPort());
   const apiUrl = `http://localhost:${env.API_PORT}`;
   env.API_PUBLIC_URL = apiUrl;
-  run('docker', ['compose', 'version']);
-  if (!run('docker', ['info'], { quiet: true })) throw new Error('Start Docker Desktop or the Docker daemon first.');
-  install();
   log('Starting infrastructure. The first run may take several minutes.');
   try {
     compose('up', '-d', '--wait', '--wait-timeout', '360');
@@ -240,8 +251,8 @@ async function main() {
     log('Inspect docker compose ps and docker compose logs --tail=80 for unhealthy services.');
     throw error;
   }
-  await waitFor(env.KEYCLOAK_URL + '/realms/' + env.KEYCLOAK_REALM + '/.well-known/openid-configuration');
   await prepareDatabase();
+  await waitFor(env.KEYCLOAK_URL + '/realms/' + env.KEYCLOAK_REALM + '/.well-known/openid-configuration');
   prepareModels();
   npm('run', 'build', '--workspace=apps/api');
   const webRequire = createRequire(join(root, 'apps/web/package.json'));

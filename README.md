@@ -20,7 +20,7 @@ Install Node.js 22.12+ with npm and Docker Compose v2 with support for `up --wai
 npm start
 ```
 
-Open [the web app](http://localhost:5173) after the launcher prints the URL. On a new demo installation sign in as `admin` with `Admin123!`. See [demo accounts](docs/getting-started.md) and [API documentation](http://localhost:3000/api/docs).
+Open the URL printed by the launcher. It uses [port 5173](http://localhost:5173) by default and [port 4173](http://localhost:4173) if 5173 is busy. The demo Keycloak client allows both origins. On a new demo installation sign in as `admin` with `Admin123!`. See [demo accounts](docs/getting-started.md) and [API documentation](http://localhost:3000/api/docs).
 
 This starts a local demo with published service ports and development credentials. Use an isolated development machine. Keep the sample ports and local database settings. Never point the launcher at production data.
 
@@ -28,7 +28,7 @@ The [launcher](scripts/start-local.mjs) creates a missing `.env` from `.env.exam
 
 - Run `npm start` again after stopping. Existing settings, organizations and models are reused. Restart after editing API code.
 - If port 3000 is busy, the launcher tries ports 3001 through 3010 and adjusts the web proxy for this run. Use the API URL printed at startup.
-- To reclaim the preferred API port on macOS or Linux, run `npm start -- --kill-port` in a terminal with `lsof` installed. Check the process name and PID before answering yes. The launcher sends SIGTERM only to a single listener owned by your user. Press Enter to leave it running.
+- To reclaim occupied web or API ports on macOS or Linux, run `npm start -- --kill-port` in a terminal with `lsof` installed. Check the process name and PID before answering yes. The launcher sends SIGTERM only to a single listener owned by your user. Press Enter to leave it running.
 - Run `npm start -- --skip-models` to skip model downloads. The assistant needs both models.
 - Run `npm start -- --reinstall` to reinstall dependencies from the lockfile.
 - Press Ctrl+C to stop the API and web app. Run `npm run infra:down` to stop the containers and keep the data volumes.

@@ -1,6 +1,7 @@
 // Local demo stack. This file must run before any npm packages are installed.
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { lookup } from 'node:dns/promises';
 import { constants, copyFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { createServer } from 'node:net';
@@ -28,11 +29,11 @@ function run(command, args, { quiet = false } = {}) {
 const compose = (...args) => run('docker', ['compose', ...args]);
 const npm = (...args) => run(process.execPath, [env.npm_execpath, ...args]);
 
-async function checkPort(port) {
+async function checkPort(port, host) {
   const server = createServer();
   await new Promise((resolve, reject) => {
     server.once('error', reject);
-    server.listen(port, () => server.close(resolve));
+    server.listen({ port, host }, () => server.close(resolve));
   });
 }
 
@@ -82,7 +83,14 @@ async function offerToStop(port) {
 
 async function available(port) {
   try {
-    await checkPort(port);
+    if (port === 5173 || port === 4173) {
+      // Check both loopback families. A wildcard bind can miss a localhost listener on macOS.
+      for (const { address } of await lookup('localhost', { all: true })) {
+        await checkPort(port, address);
+      }
+    } else {
+      await checkPort(port);
+    }
     return true;
   } catch (error) {
     if (error.code !== 'EADDRINUSE') throw error;
@@ -90,10 +98,19 @@ async function available(port) {
   }
 }
 
+async function selectWebPort() {
+  for (const port of [5173, 4173]) {
+    if (await available(port)) return port;
+    if (flags.has('--kill-port') && await offerToStop(port) && await available(port)) return port;
+    if (port === 5173) log('Port 5173 is busy. Trying the alternate Keycloak web port 4173.');
+  }
+  throw new Error('Both web ports (5173 and 4173) are busy. Free one or run npm start -- --kill-port.');
+}
+
 async function selectApiPort() {
   const preferred = Number(env.API_PORT ?? 3000);
-  if (!Number.isInteger(preferred) || preferred < 1 || preferred > 65535 || preferred === 5173) {
-    throw new Error('Set API_PORT to a valid port other than 5173.');
+  if (!Number.isInteger(preferred) || preferred < 1 || preferred > 65535 || [5173, 4173].includes(preferred)) {
+    throw new Error('Set API_PORT to a valid port other than 5173 or 4173.');
   }
   if (await available(preferred)) return preferred;
   if (flags.has('--kill-port') && await offerToStop(preferred) && await available(preferred)) return preferred;
@@ -209,7 +226,7 @@ async function main() {
   if (env.WEB_ORIGIN !== 'http://localhost:5173') {
     throw new Error('The demo login requires WEB_ORIGIN=http://localhost:5173.');
   }
-  await checkPort(5173);
+  let webPort = await selectWebPort();
   env.API_PORT = String(await selectApiPort());
   const apiUrl = `http://localhost:${env.API_PORT}`;
   env.API_PUBLIC_URL = apiUrl;
@@ -231,6 +248,9 @@ async function main() {
   const vite = join(dirname(webRequire.resolve('vite/package.json')), 'bin/vite.js');
   process.once('SIGINT', () => stop(0));
   process.once('SIGTERM', () => stop(0));
+  // Setup and model downloads may have taken several minutes.
+  if (!await available(webPort)) webPort = await selectWebPort();
+  env.WEB_ORIGIN = `http://localhost:${webPort}`;
   launch('API', 'apps/api', ['dist/main.js']);
   await waitFor(apiUrl + '/api/v1/ready', async response => {
     if (!response.ok) return false;
@@ -240,9 +260,9 @@ async function main() {
     if (missing.length) log('Unavailable integrations: ' + missing.join(', '));
     return true;
   });
-  launch('Web', 'apps/web', [vite, '--host', 'localhost', '--port', '5173', '--strictPort']);
-  await waitFor('http://localhost:5173');
-  log('Open http://localhost:5173   |   API docs ' + apiUrl + '/api/docs');
+  launch('Web', 'apps/web', [vite, '--host', 'localhost', '--port', String(webPort), '--strictPort']);
+  await waitFor(env.WEB_ORIGIN);
+  log(`Open ${env.WEB_ORIGIN}   |   API docs ${apiUrl}/api/docs`);
   log('Press Ctrl+C to stop the API and web app.');
 }
 

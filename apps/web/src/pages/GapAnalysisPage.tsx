@@ -31,7 +31,7 @@ export function GapAnalysisPage() {
   if (list.isLoading) return <LoadingBlock label={t('loadingGaps')} />;
   if (list.error) return <ErrorText error={list.error} />;
   return (
-    <div className="workspace">
+    <div className="workspace register-workspace">
       <PageHeader title={t('gapAnalysis')} scope={t('gapAnalysisScope')} />
       <ErrorText error={run.error} />
       <ErrorText error={decide.error} />

@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { api } from '../lib/api';
 import { LIST_PAGE_SIZE, listPath, type Paged } from '../lib/list';
+import { HorizontalBars } from '../components/charts';
 import { Empty, ErrorText, FormField, LoadingBlock, PageHeader, Pagination } from '../components/ui';
 import { useI18n } from '../i18n/I18nProvider';
 import { useAccess } from '../lib/useAccess';
@@ -18,11 +19,12 @@ type Risk = {
 };
 
 export function RisksPage() {
-  const { t, locale } = useI18n();
+  const { t, locale, formatNumber } = useI18n();
   const access = useAccess();
   const client = useQueryClient();
   const [page, setPage] = useState(1);
   const [cell, setCell] = useState<string | null>(null);
+  const [hoverCell, setHoverCell] = useState<string | null>(null);
   const [error, setError] = useState<unknown>(null);
   const risks = useQuery({
     queryKey: ['risks', page],
@@ -90,7 +92,7 @@ export function RisksPage() {
   if (risks.isLoading) return <LoadingBlock label={t('loadingRisks')} />;
   if (risks.error) return <ErrorText error={risks.error} />;
   return (
-    <div className="workspace">
+    <div className="workspace register-workspace">
       <PageHeader
         title={t('risks')}
         scope={t('risksScope')}
@@ -131,7 +133,7 @@ export function RisksPage() {
           <h3>{t('heatmap')}</h3>
           <p>
             {locale === 'fa'
-              ? 'اگر ریسک باقیمانده ارزیابی نشده باشد، ریسک ذاتی نمایش داده می‌شود. برای مشاهده موارد، یک عدد را انتخاب کنید.'
+              ? 'اگر ریسک باقی‌مانده ارزیابی نشده باشد، ریسک ذاتی نشان داده می‌شود. برای دیدن موارد، یک عدد را انتخاب کنید.'
               : 'Select a count to see the risks. The matrix uses inherent scores until a residual score is available.'}
           </p>
           <div className="matrix-key">
@@ -152,7 +154,7 @@ export function RisksPage() {
           <span>{locale === 'fa' ? 'احتمال' : 'Likelihood'}</span>
           {[5, 4, 3, 2, 1].map((y) => (
             <Fragment key={y}>
-              <b>{y}</b>
+              <b>{formatNumber(y)}</b>
               {[1, 2, 3, 4, 5].map((x) => {
                 const key = y + 'x' + x;
                 const count = heatmap.data?.cells[key] ?? 0;
@@ -165,9 +167,11 @@ export function RisksPage() {
                     aria-pressed={key === cell}
                     aria-label={key + ' · ' + count}
                     data-band={score >= 20 ? 3 : score >= 10 ? 2 : score >= 5 ? 1 : 0}
+                    onMouseEnter={() => setHoverCell(key)}
+                    onFocus={() => setHoverCell(key)}
                     onClick={() => setCell(cell === key ? null : key)}
                   >
-                    {count || '·'}
+                    {count ? formatNumber(count) : '·'}
                   </button>
                 );
               })}
@@ -175,10 +179,18 @@ export function RisksPage() {
           ))}
           <b style={{ gridColumn: 2 }} />
           {[1, 2, 3, 4, 5].map((x) => (
-            <b key={x}>{x}</b>
+            <b key={x}>{formatNumber(x)}</b>
           ))}
           <span>{locale === 'fa' ? 'اثر' : 'Impact'}</span>
         </div>
+        <p className="chart-readout" aria-live="polite">
+          {hoverCell
+            ? t('selectedFigure', {
+                label: hoverCell,
+                value: formatNumber(heatmap.data?.cells[hoverCell] ?? 0),
+              })
+            : t('chartHint')}
+        </p>
       </section>
       {cell && heatmap.data && (
         <Table headers={[t('code'), t('title'), locale === 'fa' ? 'امتیاز' : 'Score']}>
@@ -188,12 +200,12 @@ export function RisksPage() {
                 <Link to={'/risks/' + item.id}>{item.code}</Link>
               </td>
               <td>{item.title}</td>
-              <td>{item.score}</td>
+              <td className="tabular">{formatNumber(item.score)}</td>
             </tr>
           ))}
         </Table>
       )}
-      <h3 className="section-title">{locale === 'fa' ? 'دفتر ریسک' : 'Risk register'}</h3>
+      <h3 className="section-title">{locale === 'fa' ? 'فهرست ریسک' : 'Risk register'}</h3>
       {!risks.data?.items.length ? (
         <Empty title={t('noRecords')} />
       ) : (
@@ -210,8 +222,8 @@ export function RisksPage() {
                 <td>
                   <Status value={item.status} />
                 </td>
-                <td dir="ltr">{inherent ? `${inherent.likelihood}×${inherent.impact}=${inherent.score}` : '—'}</td>
-                <td dir="ltr">{residual ? `${residual.likelihood}×${residual.impact}=${residual.score}` : '—'}</td>
+                <td className="tabular" dir="ltr">{inherent ? `${formatNumber(inherent.likelihood)}×${formatNumber(inherent.impact)}=${formatNumber(inherent.score)}` : '—'}</td>
+                <td className="tabular" dir="ltr">{residual ? `${formatNumber(residual.likelihood)}×${formatNumber(residual.impact)}=${formatNumber(residual.score)}` : '—'}</td>
                 <td>
                   {access.can('risk.manage') ? (
                     <ActionDialog
@@ -273,6 +285,21 @@ export function RisksPage() {
         total={risks.data?.total ?? 0}
         onPage={setPage}
       />
+      {(kris.data ?? []).some((item) => item.observations[0]) ? (
+        <div className="mt-6">
+          <HorizontalBars
+            title={t('kris')}
+            scope={locale === 'fa' ? 'آخرین مقدار در مقایسه با آستانه' : 'Latest observation against the threshold'}
+            rows={(kris.data ?? [])
+              .filter((item) => item.observations[0])
+              .map((item) => ({
+                label: `${item.code} ${item.name}`,
+                value: item.observations[0]!.value,
+                max: Math.max(item.threshold, item.observations[0]!.value, 1),
+              }))}
+          />
+        </div>
+      ) : null}
       <h3 className="section-title">{t('kris')}</h3>
       {access.can('risk.manage') ? (
         <ActionDialog title={t('newKri')} mutation={createKri}>
@@ -311,8 +338,8 @@ export function RisksPage() {
           <tr key={item.id}>
             <td>{item.code}</td>
             <td>{item.name}</td>
-            <td>{item.threshold}</td>
-            <td>{item.observations[0]?.value ?? '—'}</td>
+            <td className="tabular">{formatNumber(item.threshold)}</td>
+            <td className="tabular">{item.observations[0] ? formatNumber(item.observations[0].value) : '—'}</td>
           </tr>
         ))}
       </Table>

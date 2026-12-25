@@ -3,7 +3,7 @@ import { Status } from '../components/ui';
 import { FormEvent, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../lib/api';
-import { ErrorText, FormField, LoadingBlock, PageHeader } from '../components/ui';
+import { DateTimeInput, ErrorText, FormField, LoadingBlock, PageHeader } from '../components/ui';
 import { useI18n } from '../i18n/I18nProvider';
 import { useAccess } from '../lib/useAccess';
 
@@ -17,7 +17,7 @@ type Revision = {
 };
 
 export function RegulatoryPage() {
-  const { t, locale } = useI18n();
+  const { t, locale, formatNumber } = useI18n();
   const access = useAccess();
   const client = useQueryClient();
   const [error, setError] = useState<unknown>(null);
@@ -43,7 +43,7 @@ export function RegulatoryPage() {
   if (list.isLoading) return <LoadingBlock label={t('loadingRegulatory')} />;
   if (list.error) return <ErrorText error={list.error} />;
   return (
-    <div className="workspace">
+    <div className="workspace register-workspace">
       <PageHeader
         title={t('regulatory')}
         scope={t('regulatoryScope')}
@@ -88,7 +88,7 @@ export function RegulatoryPage() {
                     </select>
                   </FormField>
                   <FormField id="publishedAt" label={locale === 'fa' ? 'تاریخ انتشار' : 'Published on'}>
-                    <input className="field" id="publishedAt" required name="publishedAt" type="datetime-local"/>
+                    <DateTimeInput id="publishedAt" name="publishedAt" required />
                   </FormField>
                   <FormField id="obCode"  label={locale === 'fa' ? 'کد الزام' : 'Obligation code'}>
                     <input id="obCode" className="field" name="code" required />
@@ -97,7 +97,7 @@ export function RegulatoryPage() {
                     <textarea id="obText" className="field" name="text" required />
                   </FormField>
                   <FormField id="effectiveAt" label={locale === 'fa' ? 'تاریخ اجرا' : 'Effective from'}>
-                    <input id="effectiveAt" className="field" name="effectiveAt" type="datetime-local" required />
+                    <DateTimeInput id="effectiveAt" name="effectiveAt" required />
                   </FormField>
                   <button className="btn-primary" type="submit">
                     {t('importCircular')}
@@ -110,17 +110,17 @@ export function RegulatoryPage() {
       />
       <ErrorText error={error} />
       <p className="formula">
-        {locale === 'fa' ? 'الزامات جاری' : 'Current obligations'} · {(current.data ?? []).length}
+        {locale === 'fa' ? 'الزامات جاری' : 'Current obligations'} · {formatNumber((current.data ?? []).length)}
       </p>
 
-      <Table headers={[t('title'), t('status'), locale === 'fa' ? 'وظایف' : 'Tasks', '']}>
+      <Table headers={[t('title'), t('status'), locale === 'fa' ? 'کارها' : 'Tasks', '']}>
         {(list.data ?? []).map((item) => (
           <tr key={item.id}>
             <td>{item.title}</td>
             <td>
               <Status value={item.status} />
             </td>
-            <td>{item.tasks.length}</td>
+            <td className="tabular">{formatNumber(item.tasks.length)}</td>
             <td>
               {access.can('regulatory.manage') && item.status !== 'APPROVED' ? (
                 <button type="button" onClick={() => approve.mutate(item.id)}>

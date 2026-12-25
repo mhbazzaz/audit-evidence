@@ -1,0 +1,175 @@
+@font-face {
+  font-family: "Public Sans";
+  font-weight: 400;
+  src: url("../../apps/web/src/fonts/public-sans-400.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Public Sans";
+  font-weight: 600;
+  src: url("../../apps/web/src/fonts/public-sans-600.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Vazirmatn";
+  font-weight: 400;
+  src: url("../../apps/web/src/fonts/vazirmatn-400.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Vazirmatn";
+  font-weight: 600;
+  src: url("../../apps/web/src/fonts/vazirmatn-600.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Source Code Pro";
+  font-weight: 400;
+  src: url("../../apps/web/src/fonts/source-code-pro-400.woff2") format("woff2");
+}
+
+:root {
+  --ink: #172c2a;
+  --muted: #576966;
+  --paper: #f5f7f6;
+  --rule: #dfe6e2;
+  --action: #09634f;
+  --nav: #102f2c;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body {
+  color: var(--ink);
+  background: white;
+  font: 11.5pt/1.55 "Public Sans", sans-serif;
+}
+html[lang="fa"] body {
+  font-family: "Vazirmatn", "Public Sans", sans-serif;
+  line-height: 1.8;
+}
+.cover {
+  min-height: 240mm;
+  padding: 28mm 18mm;
+  background: var(--nav);
+  color: #f5fffa;
+  page-break-after: always;
+}
+.proposal .cover {
+  min-height: 250mm;
+  padding: 22mm 16mm 18mm;
+}
+.cover h1 { color: #f5fffa; }
+.cover p, .cover li { color: #d5e6df; }
+.doc-type, .kicker {
+  font-size: 11pt;
+  color: #8de0c1;
+  margin: 0;
+}
+h1 { font-size: 26pt; line-height: 1.25; margin: 14px 0 16px; font-weight: 600; }
+h2 {
+  font-size: 16pt;
+  margin: 26px 0 8px;
+  font-weight: 600;
+  page-break-after: avoid;
+}
+h3 { font-size: 12.5pt; margin: 16px 0 6px; font-weight: 600; page-break-after: avoid; }
+.page { padding: 16mm 16mm 18mm; }
+p, li { orphans: 3; widows: 3; }
+.lead { font-size: 13pt; max-width: 68ch; }
+.proposal h2:first-child { margin-top: 0; }
+.cover-facts {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 12px;
+  margin: 28px 0 18px;
+}
+.cover-facts div {
+  border-top: 1px solid #2d5a52;
+  padding-top: 10px;
+}
+.cover-facts strong {
+  display: block;
+  color: #f5fffa;
+  margin-bottom: 4px;
+}
+.cover-facts span { color: #d5e6df; font-size: 10.5pt; }
+.cover-questions {
+  margin: 22px 0 8px;
+  padding-top: 14px;
+  border-top: 1px solid #2d5a52;
+}
+.cover-questions p { margin: 0 0 8px; color: #f5fffa; }
+.cover-questions ul { margin: 0; padding-inline-start: 1.2em; }
+.cover-questions li { margin: 0 0 4px; color: #d5e6df; }
+.cover-toc {
+  margin: 18px 0 16px;
+  padding: 0;
+  list-style: none;
+}
+.cover-toc li {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  border-top: 1px solid #2d5a52;
+  padding: 8px 0;
+  color: #d5e6df;
+}
+.cover-toc span {
+  color: #8de0c1;
+  font-weight: 600;
+  min-width: 1.2em;
+}
+.ask, .triad article, .close {
+  border: 1px solid var(--rule);
+  background: var(--paper);
+  padding: 12px 14px;
+}
+.ask { margin: 12px 0 8px; }
+.triad {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 10px;
+  margin: 12px 0 8px;
+}
+.triad h3 { margin-top: 0; }
+.triad p { margin: 0; }
+.close { margin-top: 16px; }
+table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 10px 0 16px;
+  font-size: 10pt;
+}
+thead { display: table-header-group; }
+tr, .note, .close, .ask { break-inside: avoid; page-break-inside: avoid; }
+th, td {
+  border-bottom: 1px solid var(--rule);
+  text-align: start;
+  vertical-align: top;
+  padding: 6px 7px;
+}
+th { color: var(--muted); font-weight: 600; }
+.needs td:first-child { width: 28%; font-weight: 600; }
+.needs td:last-child { width: 22%; color: var(--muted); }
+.proposal table:not(.needs) td:first-child { white-space: nowrap; width: 22%; }
+.flow { padding-inline-start: 1.3em; }
+.flow li { margin: 0 0 8px; }
+.proposal .page { padding: 12mm 14mm 14mm; }
+.proposal h2 { margin: 20px 0 8px; break-after: avoid; page-break-after: avoid; }
+.proposal h3 { break-after: avoid; page-break-after: avoid; }
+code, pre, bdi[dir="ltr"] {
+  font-family: "Source Code Pro", ui-monospace, monospace;
+  font-size: 9.5pt;
+  unicode-bidi: isolate;
+}
+pre {
+  background: var(--paper);
+  padding: 10px 12px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.note {
+  border: 1px solid var(--rule);
+  padding: 10px 12px;
+  background: var(--paper);
+}
+.meta { color: var(--muted); font-size: 10pt; }
+ul, ol { padding-inline-start: 1.2em; }
+a { color: var(--action); }

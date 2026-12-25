@@ -9,7 +9,7 @@ import { useAccess } from '../lib/useAccess';
 import { todayIso } from '../lib/dates';
 
 export function RequestDetailPage() {
-  const { status, t, locale, formatDate, formatDateTime } = useI18n();
+  const { status, t, locale, formatDate, formatDateTime, formatPlain } = useI18n();
   const { id } = useParams();
   const access = useAccess();
   const client = useQueryClient();
@@ -66,7 +66,7 @@ export function RequestDetailPage() {
   if (query.error || !query.data) return <ErrorText error={query.error} />;
   const item = query.data;
   return (
-    <div className="workspace">
+    <div className="workspace register-workspace">
       <PageHeader title={item.evidenceNeeded} scope={item.owner.displayName} />
       <Summary
         items={[
@@ -85,7 +85,7 @@ export function RequestDetailPage() {
       <ol className="record-list">
         {item.responses.map((response) => (
           <li key={response.id}>
-            #{response.revision} {status(response.status.toUpperCase())}: {response.notes}
+            #{formatPlain(response.revision)} {status(response.status.toUpperCase())}: {response.notes}
             {response.documents.map((row) => ` · ${row.evidence.title}`).join('')}
           </li>
         ))}
@@ -132,7 +132,7 @@ export function RequestDetailPage() {
         >
           <FormField
             id="review-reason"
-            label={locale === 'fa' ? 'دلیل بازگشت پاسخ' : 'Reason for returning this response'}
+            label={locale === 'fa' ? 'دلیل برگشت پاسخ' : 'Reason for returning this response'}
           >
             <textarea className="field" id="review-reason" name="reason" required />
           </FormField>

@@ -15,7 +15,7 @@
   color: var(--nav-muted);
 }
 .nav-filter:focus-within {
-  outline: 2px solid #b4edcf;
+  outline: 2px solid var(--action);
 }
 .nav-filter input {
   min-width: 0;
@@ -75,9 +75,8 @@
   outline-offset: -2px;
 }
 html[lang='en'] .menu-list summary {
-  font-size: 10px;
-  letter-spacing: 0.11em;
-  text-transform: uppercase;
+  font-size: 11px;
+  letter-spacing: 0.01em;
 }
 .app-nav .account {
   margin-top: 10px;
@@ -238,6 +237,9 @@ html[lang='en'] .menu-list summary {
   text-align: start;
   border-radius: 14px;
 }
+.workspace .task-sheet.workflow-dialog {
+  width: min(920px, 96vw);
+}
 .workspace .task-sheet > header {
   margin: 0;
   padding: 17px 22px;
@@ -381,16 +383,16 @@ html[lang='en'] .menu-list summary {
   grid-column: 3/8;
 }
 [data-band='0'] {
-  --hue: #279b74;
+  --hue: #367c78;
 }
 [data-band='1'] {
-  --hue: #d3ad31;
+  --hue: #c29a53;
 }
 [data-band='2'] {
-  --hue: #de7936;
+  --hue: #bc7867;
 }
 [data-band='3'] {
-  --hue: #c84a49;
+  --hue: #9a5b4c;
 }
 .matrix-key i {
   background: var(--hue);
@@ -413,8 +415,7 @@ html[lang='en'] .menu-list summary {
   outline-offset: -2px;
 }
 .workspace .record-list li {
-  border-inline-start: 2px solid var(--rule-strong);
-  padding: 8px 16px;
+  padding: 10px 16px;
   overflow-wrap: anywhere;
 }
 .workspace .record-list .tabular {

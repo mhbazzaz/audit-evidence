@@ -33,7 +33,7 @@ export function ControlDetailPage() {
   const control = query.data!;
   const approved = control.evidence.filter((item) => item.evidence.status === 'APPROVED').length;
   return (
-    <div className={canAsk ? 'work-grid' : undefined}>
+    <div className={canAsk ? 'work-grid record-workspace' : 'register-workspace'}>
       <div>
         <PageHeader title={`${control.code} ${control.title}`} scope={control.standard.name} />
         <p>{control.description}</p>

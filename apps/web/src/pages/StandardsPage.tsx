@@ -28,7 +28,7 @@ type StandardRow = {
 };
 
 export function StandardsPage() {
-  const { t } = useI18n();
+  const { t, formatNumber, formatPlain } = useI18n();
   const access = useAccess();
   const canManage = access.can('control.manage');
   const client = useQueryClient();
@@ -97,7 +97,7 @@ export function StandardsPage() {
   }
 
   return (
-    <div>
+    <div className="register-workspace">
       <PageHeader
         title={t('standards')}
         scope={t('standardsScope')}
@@ -178,8 +178,8 @@ export function StandardsPage() {
               <tr key={item.id} className="border-b border-[var(--rule)]">
                 <td>{item.code}</td>
                 <td>{item.name}</td>
-                <td className="tabular">{item.version}</td>
-                <td className="tabular">{item._count.controls}</td>
+                <td className="tabular">{/^\d+$/.test(item.version) ? formatPlain(Number(item.version)) : item.version}</td>
+                <td className="tabular">{formatNumber(item._count.controls)}</td>
                 <td>
                   <Status value={item.status} />
                 </td>

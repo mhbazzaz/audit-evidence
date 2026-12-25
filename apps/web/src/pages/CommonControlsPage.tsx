@@ -17,7 +17,7 @@ type CommonControl = {
 };
 
 export function CommonControlsPage() {
-  const { t } = useI18n();
+  const { t, formatNumber } = useI18n();
   const access = useAccess();
   const client = useQueryClient();
   const [page, setPage] = useState(1);
@@ -43,7 +43,7 @@ export function CommonControlsPage() {
   if (query.error) return <ErrorText error={query.error} />;
   const data = query.data!;
   return (
-    <div className="workspace">
+    <div className="workspace register-workspace">
       <PageHeader
         title={t('commonControls')}
         scope={t('commonControlsScope')}
@@ -82,8 +82,8 @@ export function CommonControlsPage() {
               <td>
                 <Status value={item.status} />
               </td>
-              <td>{item._count.mappings}</td>
-              <td>{item._count.evidence}</td>
+              <td className="tabular">{formatNumber(item._count.mappings)}</td>
+              <td className="tabular">{formatNumber(item._count.evidence)}</td>
             </tr>
           ))}
         </Table>

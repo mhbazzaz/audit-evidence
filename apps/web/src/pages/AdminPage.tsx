@@ -1,7 +1,7 @@
 import { FormEvent, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../lib/api';
-import { ActivityLine } from '../components/charts';
+import { ActivityPulse } from '../components/charts';
 import { LIST_PAGE_SIZE, listPath, type Paged } from '../lib/list';
 import { ErrorText, PageHeader, Pagination, Table } from '../components/ui';
 import { useI18n } from '../i18n/I18nProvider';
@@ -57,7 +57,7 @@ export function AdminPage() {
   const activity = dashboard.data?.activityByDay ?? [];
 
   return (
-    <div>
+    <div className="register-workspace">
       <PageHeader
         title={t('administration')}
         scope={t('adminScope')}
@@ -71,7 +71,7 @@ export function AdminPage() {
       {message ? <p className="mb-4">{message}</p> : null}
       {activity.length ? (
         <div className="mb-6">
-          <ActivityLine title={t('adminActivity')} scope={t('activity14')} points={activity} />
+          <ActivityPulse title={t('adminActivity')} scope={t('activity14')} points={activity} />
         </div>
       ) : null}
       <h3 className="section-title">{t('users')}</h3>

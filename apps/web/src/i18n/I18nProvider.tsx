@@ -1,5 +1,4 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
 import { dictionaries, type Locale, type MessageKey } from './messages';
 
 const LANG_KEY = 'aem.lang';
@@ -14,6 +13,8 @@ type I18nValue = {
   status: (value: string) => string;
   formatDate: (value: string | Date | null | undefined) => string;
   formatDateTime: (value: string | Date) => string;
+  formatNumber: (value: number) => string;
+  formatPlain: (value: number) => string;
 };
 
 const I18nContext = createContext<I18nValue | null>(null);
@@ -35,7 +36,6 @@ function interpolate(template: string, vars?: Vars) {
 }
 
 export function I18nProvider({ children }: { children: ReactNode }) {
-  const client = useQueryClient();
   const [locale, setLocaleState] = useState<Locale>(() => readStoredLocale());
 
   useEffect(() => {
@@ -45,6 +45,11 @@ export function I18nProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<I18nValue>(() => {
     const dict = dictionaries[locale];
+    const tag = locale === 'fa' ? 'fa-IR' : 'en-GB';
+    const dateFormat = new Intl.DateTimeFormat(tag);
+    const dateTimeFormat = new Intl.DateTimeFormat(tag, { dateStyle: 'short', timeStyle: 'short' });
+    const numberFormat = new Intl.NumberFormat(tag);
+    const plainFormat = new Intl.NumberFormat(tag, { useGrouping: false });
     const t = (key: MessageKey, vars?: Vars) => interpolate(dict[key] ?? dictionaries.en[key] ?? key, vars);
     return {
       locale,
@@ -53,17 +58,19 @@ export function I18nProvider({ children }: { children: ReactNode }) {
         localStorage.setItem(LANG_KEY, next);
         applyDocumentLocale(next);
         setLocaleState(next);
-        void client.invalidateQueries();
       },
       t,
       status: (value) => (value in dict ? dict[value as MessageKey] : value.replaceAll('_', ' ')),
       formatDate: (value) => {
         if (!value) return '—';
-        return new Date(value).toLocaleDateString(locale === 'fa' ? 'fa-IR' : 'en-GB');
+        const date = value instanceof Date ? value : new Date(typeof value === 'string' && value.length === 10 ? `${value}T00:00:00` : value);
+        return dateFormat.format(date);
       },
-      formatDateTime: (value) => new Date(value).toLocaleString(locale === 'fa' ? 'fa-IR' : 'en-GB'),
+      formatDateTime: (value) => dateTimeFormat.format(value instanceof Date ? value : new Date(value)),
+      formatNumber: (value) => numberFormat.format(value),
+      formatPlain: (value) => plainFormat.format(value),
     };
-  }, [client, locale]);
+  }, [locale]);
 
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
 }

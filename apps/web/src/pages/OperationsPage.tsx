@@ -31,7 +31,7 @@ export function OperationsPage() {
     workflow: t('workflows'),
   };
   return (
-    <div className="workspace">
+    <div className="workspace register-workspace">
       <PageHeader
         title={t('operations')}
         scope={t('operationsScope')}
@@ -51,7 +51,7 @@ export function OperationsPage() {
         items={[
           [fa ? 'رویدادهای در صف' : 'Queued events', metrics.data?.outboxBacklog],
           [fa ? 'گردآوری ناموفق' : 'Failed collections', metrics.data?.failedCollectionRuns],
-          [fa ? 'توقف‌های فعال حذف' : 'Active legal holds', metrics.data?.activeHolds],
+          [fa ? 'نگهداری‌های قانونی فعال' : 'Active legal holds', metrics.data?.activeHolds],
         ]}
       />
       <h3 className="section-title">{fa ? 'وضعیت سرویس‌ها' : 'Service health'}</h3>

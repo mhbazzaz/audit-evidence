@@ -34,7 +34,7 @@ export function VendorsPage() {
   if (list.isLoading) return <LoadingBlock label={t('loadingVendors')} />;
   if (list.error) return <ErrorText error={list.error} />;
   return (
-    <div className="workspace">
+    <div className="workspace register-workspace">
       <PageHeader
         title={t('vendors')}
         scope={t('vendorsScope')}
@@ -60,7 +60,7 @@ export function VendorsPage() {
                   <FormField id="vendorName" label={t('name')}>
                     <input id="vendorName" className="field" name="name" required />
                   </FormField>
-                  <FormField id="criticality" label={locale === 'fa' ? 'اهمیت' : 'Criticality'}>
+                  <FormField id="criticality" label={locale === 'fa' ? 'میزان اهمیت' : 'Criticality'}>
                     <select className="field" id="criticality" name="criticality" required defaultValue="">
                       <option value="" disabled>
                         —
@@ -99,7 +99,7 @@ export function VendorsPage() {
         </button>
       ) : null}
 
-      <Table headers={[t('code'), t('name'), locale === 'fa' ? 'اهمیت' : 'Criticality', t('status'), '']}>
+      <Table headers={[t('code'), t('name'), locale === 'fa' ? 'میزان اهمیت' : 'Criticality', t('status'), '']}>
         {(list.data ?? []).map((item) => (
           <tr key={item.id}>
             <td>{item.code}</td>

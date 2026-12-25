@@ -8,6 +8,7 @@ import { useDateFilters } from '../lib/filters';
 import { LIST_PAGE_SIZE, listPath, type Paged } from '../lib/list';
 import {
   DateInput,
+  DateRangeFilters,
   Empty,
   ErrorText,
   FilterBar,
@@ -23,7 +24,7 @@ import { useI18n } from '../i18n/I18nProvider';
 import { useAccess } from '../lib/useAccess';
 
 export function AuditsPage() {
-  const { t, status } = useI18n();
+  const { t, status, formatDate, formatNumber } = useI18n();
   const access = useAccess();
   const canCreate = access.can('audit.create');
   const client = useQueryClient();
@@ -35,7 +36,17 @@ export function AuditsPage() {
   const query = useQuery({
     queryKey: ['audits', q, statusFilter, dates.from, dates.to, page],
     queryFn: () =>
-      api<Paged<{ id: string; name: string; status: string; owner: { displayName: string } }>>(
+      api<
+        Paged<{
+          id: string;
+          name: string;
+          status: string;
+          startsOn: string;
+          endsOn: string;
+          owner: { displayName: string };
+          _count: { requests: number; findings: number };
+        }>
+      >(
         listPath('/audits', {
           page,
           pageSize: LIST_PAGE_SIZE,
@@ -72,7 +83,7 @@ export function AuditsPage() {
   }
 
   return (
-    <div>
+    <div className="register-workspace">
       <PageHeader
         title={t('audits')}
         scope={t('auditsScope')}
@@ -133,24 +144,20 @@ export function AuditsPage() {
             ))}
           </select>
         </FilterField>
-        <FilterField label={t('fromDate')}>
-          <DateInput
-            value={dates.from}
-            onChange={(event) => {
-              dates.setFrom(event.target.value);
-              setPage(1);
-            }}
-          />
-        </FilterField>
-        <FilterField label={t('toDate')}>
-          <DateInput
-            value={dates.to}
-            onChange={(event) => {
-              dates.setTo(event.target.value);
-              setPage(1);
-            }}
-          />
-        </FilterField>
+        <DateRangeFilters
+          fromLabel={t('fromDate')}
+          toLabel={t('toDate')}
+          from={dates.from}
+          to={dates.to}
+          onFrom={(value) => {
+            dates.setFrom(value);
+            setPage(1);
+          }}
+          onTo={(value) => {
+            dates.setTo(value);
+            setPage(1);
+          }}
+        />
         <button
           className="btn"
           type="button"
@@ -164,18 +171,30 @@ export function AuditsPage() {
           {t('clearFilters')}
         </button>
       </FilterBar>
+      {query.data ? (
+        <div className="register-strip">
+          <div>
+            <span>{t('recordsOnFile')}</span>
+            <strong>{formatNumber(query.data.total)}</strong>
+          </div>
+        </div>
+      ) : null}
       {query.isLoading ? <LoadingBlock label={t('loadingAudits')} /> : null}
       <ErrorText error={query.error} />
       {query.data?.items.length === 0 ? <Empty title={t('noAudits')} /> : null}
       {query.data && query.data.items.length > 0 ? (
         <>
-          <Table headers={[t('name'), t('owner'), t('status')]}>
+          <Table headers={[t('name'), t('owner'), t('startsOn'), t('endsOn'), t('requests'), t('findings'), t('status')]}>
             {query.data.items.map((item) => (
               <tr key={item.id} className="border-b border-[var(--rule)]">
                 <td>
                   <Link to={`/audits/${item.id}`}>{item.name}</Link>
                 </td>
-                <td>{item.owner.displayName}</td>
+                <td className="meta">{item.owner.displayName}</td>
+                <td className="tabular">{formatDate(item.startsOn)}</td>
+                <td className="tabular">{formatDate(item.endsOn)}</td>
+                <td className="tabular">{formatNumber(item._count.requests)}</td>
+                <td className="tabular">{formatNumber(item._count.findings)}</td>
                 <td>
                   <Status value={item.status} />
                 </td>

@@ -2,9 +2,9 @@ import { useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { api, downloadFile } from '../lib/api';
-import { sentenceCase, type Analytics } from '../lib/analytics';
+import { type Analytics } from '../lib/analytics';
 import {
-  ActivityLine,
+  ActivityPulse,
   ColumnChart,
   GroupedBars,
   HorizontalBars,
@@ -32,7 +32,7 @@ function daysUntil(value: string | null) {
 
 export function ReportsPage() {
   const [persona, setPersona] = useState('audit-manager');
-  const { t, formatDate, locale } = useI18n();
+  const { t, formatDate, formatNumber, locale } = useI18n();
   const [from, setFrom] = useState(() => todayIso(-13));
   const [to, setTo] = useState(() => todayIso());
   const [format, setFormat] = useState('pdf');
@@ -58,9 +58,9 @@ export function ReportsPage() {
   if (query.isLoading) return <LoadingBlock label={t('loadingReport')} />;
   if (query.error) return <ErrorText error={query.error} />;
   const report = query.data!;
-  const readiness = report.readinessPercent === null ? t('nA') : `${report.readinessPercent}%`;
+  const readiness = report.readinessPercent === null ? t('nA') : `${formatNumber(report.readinessPercent)}%`;
   return (
-    <div>
+    <div className="register-workspace">
       <PageHeader
         title={t('reportTitle')}
         scope={t('reportScope')}
@@ -106,10 +106,10 @@ export function ReportsPage() {
       <ErrorText error={download.error} />
       <FilterBar>
         <FilterField label={t('activityFrom')}>
-          <DateInput value={from} onChange={(event) => setFrom(event.target.value)} />
+          <DateInput value={from} onChange={(event) => setFrom(event.target.value)} optional />
         </FilterField>
         <FilterField label={t('activityTo')}>
-          <DateInput value={to} onChange={(event) => setTo(event.target.value)} />
+          <DateInput value={to} onChange={(event) => setTo(event.target.value)} optional />
         </FilterField>
         <button
           className="btn"
@@ -123,12 +123,20 @@ export function ReportsPage() {
         </button>
       </FilterBar>
       <p className="report-lead">
-        {t('reportLead', { covered: report.covered, applicable: report.applicable, readiness })}
+        {t('reportLead', {
+          covered: formatNumber(report.covered),
+          applicable: formatNumber(report.applicable),
+          readiness,
+        })}
       </p>
-      <p className="formula">{sentenceCase(report.formula)}</p>
+      <p className="formula">{t('readinessScope')}</p>
       <div className="metric-row">
-        <Metric label={t('covered')} value={`${report.covered} / ${report.applicable}`} tone="ok" />
-        <Metric label={t('readiness')} value={readiness} tone="action" />
+        <Metric
+          label={t('covered')}
+          value={`${formatNumber(report.covered)} / ${formatNumber(report.applicable)}`}
+          tone="ok"
+        />
+        <Metric label={t('readiness')} value={readiness} tone="action" progress={report.readinessPercent} />
         <Metric label={t('pendingReviews')} value={report.pendingReviews} tone="gold" />
         <Metric label={t('openFindings')} value={report.openFindings} tone="gold" />
       </div>
@@ -182,7 +190,7 @@ export function ReportsPage() {
       </div>
       <h3 className="report-section">{t('activity')}</h3>
       <div className="chart-grid">
-        <ActivityLine title={t('activitySelected')} scope={t('recordedEvents')} points={report.activityByDay} />
+        <ActivityPulse title={t('activitySelected')} scope={t('recordedEvents')} points={report.activityByDay} />
         {report.expiringSoon.length === 0 ? (
           <section className="chart-card">
             <h3>{t('expiring30')}</h3>

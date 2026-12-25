@@ -11,7 +11,7 @@ const AUDIT_STATUSES = ['PLANNED', 'IN_PROGRESS', 'FIELDWORK', 'REPORTING', 'CLO
 const REQUEST_STATUSES = ['OPEN', 'IN_PROGRESS', 'SUBMITTED', 'ACCEPTED', 'REJECTED', 'OVERDUE'];
 
 export function AuditDetailPage() {
-  const { t, status } = useI18n();
+  const { t, status, formatNumber } = useI18n();
   const access = useAccess();
   const canUpdate = access.can('audit.update');
   const { id } = useParams();
@@ -36,10 +36,10 @@ export function AuditDetailPage() {
         controls: Array<{ control: { id: string; code: string } }>;
       }>(`/audits/${id}`),
   });
-  const me = useQuery({ queryKey: ['me'], queryFn: () => api<{ id: string }>('/auth/me') });
   const controls = useQuery({
     queryKey: ['controls'],
     queryFn: () => api<{ items: Array<{ id: string; code: string }> }>('/controls?pageSize=100'),
+    enabled: canUpdate,
   });
   const refresh = () => client.invalidateQueries({ queryKey: ['audit', id] });
   const createRequest = useMutation({
@@ -73,7 +73,7 @@ export function AuditDetailPage() {
       await createRequest.mutateAsync({
         controlId: String(data.get('controlId')),
         evidenceNeeded: String(data.get('evidenceNeeded')),
-        ownerId: me.data!.id,
+        ownerId: access.me.data!.id,
         dueDate: String(data.get('dueDate')),
       });
       setError(null);
@@ -90,7 +90,7 @@ export function AuditDetailPage() {
         severity: String(data.get('severity')),
         description: String(data.get('description')),
         recommendation: String(data.get('recommendation')),
-        ownerId: me.data!.id,
+        ownerId: access.me.data!.id,
         dueDate: String(data.get('dueDate')),
       });
       setError(null);
@@ -116,10 +116,27 @@ export function AuditDetailPage() {
   if (query.error) return <ErrorText error={query.error} />;
   const audit = query.data!;
   return (
-    <div>
+    <div className="register-workspace">
       <PageHeader title={audit.name} scope={audit.scope} />
-      <div className="mb-4 flex flex-wrap items-center gap-3">
+      <div className="record-meta">
         <Status value={audit.status} />
+        <span>{t('ownerLine', { name: audit.owner.displayName })}</span>
+      </div>
+      <div className="audit-identity">
+        <div>
+          <span>{t('requests')}</span>
+          <strong>{formatNumber(audit.requests.length)}</strong>
+        </div>
+        <div>
+          <span>{t('findings')}</span>
+          <strong>{formatNumber(audit.findings.length)}</strong>
+        </div>
+        <div>
+          <span>{t('controls')}</span>
+          <strong>{formatNumber(audit.controls.length)}</strong>
+        </div>
+      </div>
+      <div className="mb-4 flex flex-wrap items-center gap-3">
         {canUpdate ? (
           <>
         <label className="text-[var(--muted)]" htmlFor="auditStatus">
@@ -140,7 +157,6 @@ export function AuditDetailPage() {
           </>
         ) : null}
       </div>
-      <p>{t('ownerLine', { name: audit.owner.displayName })}</p>
       <h3 className="section-title mt-6">{t('requests')}</h3>
       <ul className="record-list">
         {audit.requests.map((request) => (

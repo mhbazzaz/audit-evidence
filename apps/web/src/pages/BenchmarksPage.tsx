@@ -17,7 +17,7 @@ type Run = {
 };
 
 export function BenchmarksPage() {
-  const { t, locale, formatDateTime } = useI18n();
+  const { t, locale, formatDateTime, formatNumber } = useI18n();
   const client = useQueryClient();
   const [error, setError] = useState<unknown>(null);
   const list = useQuery({ queryKey: ['benchmarks'], queryFn: () => api<Run[]>('/benchmarks') });
@@ -37,7 +37,7 @@ export function BenchmarksPage() {
           value / 100,
         );
   return (
-    <div className="workspace">
+    <div className="workspace register-workspace">
       <PageHeader title={t('benchmarks')} scope={t('benchmarksScope')} />
       <ErrorText error={error} />
       <button className="btn-primary" type="button" disabled={compare.isPending} onClick={() => compare.mutate()}>
@@ -48,7 +48,7 @@ export function BenchmarksPage() {
           items={[
             [t('currentPeriod'), percent(latest.currentValue)],
             [t('priorPeriod'), percent(latest.priorValue)],
-            [t('percentagePoints'), latest.deltaPoints],
+            [t('percentagePoints'), latest.deltaPoints == null ? '—' : formatNumber(latest.deltaPoints)],
           ]}
         />
       )}
@@ -66,7 +66,7 @@ export function BenchmarksPage() {
             <td>{formatDateTime(item.createdAt)}</td>
             <td>{percent(item.currentValue)}</td>
             <td>{percent(item.priorValue)}</td>
-            <td>{item.deltaPoints ?? '—'}</td>
+            <td className="tabular">{item.deltaPoints == null ? '—' : formatNumber(item.deltaPoints)}</td>
             <td>
               {item.suppressed
                 ? fa

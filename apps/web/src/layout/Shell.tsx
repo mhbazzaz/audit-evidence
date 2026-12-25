@@ -52,7 +52,7 @@ export function Shell() {
     if (searchInput.current) searchInput.current.value = submittedQuery;
   }, [submittedQuery, location.pathname]);
   const client = useQueryClient();
-  const { t, locale } = useI18n();
+  const { t, locale, formatNumber } = useI18n();
   const [filter, setFilter] = useState('');
   const fa = locale === 'fa';
   const access = useAccess();
@@ -106,7 +106,7 @@ export function Shell() {
       label: fa ? 'ریسک و نظارت' : 'Risk & oversight',
       paths: ['/risks', '/findings', '/regulatory', '/vendors', '/integrity'],
     },
-    { label: fa ? 'اجرای ممیزی' : 'Audit delivery', paths: ['/planning', '/workflows', '/connectors'] },
+    { label: fa ? 'انجام ممیزی' : 'Audit delivery', paths: ['/planning', '/workflows', '/connectors'] },
     {
       label: fa ? 'تحلیل و گزارش' : 'Analysis & reports',
       paths: ['/reports', '/benchmarks', '/gap-analysis', '/assistant'],
@@ -127,6 +127,9 @@ export function Shell() {
     }))
     .filter((group) => group.items.length);
   const displayName = access.me.data?.displayName ?? t('signedIn');
+  const currentPage =
+    nav.find(([to]) => (to === '/' ? location.pathname === '/' : location.pathname === to || location.pathname.startsWith(`${to}/`)))?.[1] ??
+    (location.pathname === '/search' ? t('searchEvidence') : t('dashboard'));
 
   const notices = useQuery({
     queryKey: ['notifications'],
@@ -277,6 +280,7 @@ export function Shell() {
       </aside>
       <div className="app-main" inert={isMobile && navOpen}>
         <header className="app-top">
+          <div className="top-lead">
           <button
             type="button"
             className="tool nav-toggle"
@@ -286,6 +290,19 @@ export function Shell() {
           >
             <ToolIcon name="menu" />
           </button>
+          <nav className="crumbs" aria-label={t('breadcrumb')}>
+            <NavLink to="/">{t('dashboard')}</NavLink>
+            {location.pathname !== '/' ? (
+              <>
+                <span aria-hidden="true">/</span>
+                <span aria-current="page">{currentPage}</span>
+              </>
+            ) : (
+              <span className="sr-only" aria-current="page">
+                {t('dashboard')}
+              </span>
+            )}
+          </nav>
           {access.can('search.read') ? (
             <form
               className="toolbar-search"
@@ -322,6 +339,7 @@ export function Shell() {
           ) : (
             <div className="toolbar-search" />
           )}
+          </div>
           <div className="toolbar-actions">
             <button
               type="button"
@@ -343,7 +361,7 @@ export function Shell() {
               >
                 <ToolIcon name="bell" />
                 <span className="sr-only">{t('notifications')}</span>
-                {unread > 0 && <b>{unread}</b>}
+                {unread > 0 && <b className="measured">{formatNumber(unread)}</b>}
               </button>
               {noticesOpen ? (
                 <div className="notice-pop">
@@ -381,6 +399,15 @@ export function Shell() {
                   </ul>
                 </div>
               ) : null}
+            </div>
+            <div className="top-identity">
+              <span className="avatar" aria-hidden="true">
+                {displayName.trim().slice(0, 1)}
+              </span>
+              <span>
+                <b>{displayName}</b>
+                <small>{access.me.data?.organization.name ?? t('demoBank')}</small>
+              </span>
             </div>
           </div>
         </header>

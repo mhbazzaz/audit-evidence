@@ -29,7 +29,7 @@ export function RequestsPage() {
   if (query.error) return <ErrorText error={query.error} />;
   const data = query.data!;
   return (
-    <div className="workspace">
+    <div className="workspace register-workspace">
       <PageHeader title={t('requests')} scope={t('requestsScope')} />
       {!data.items.length ? (
         <Empty title={t('noRecords')} />

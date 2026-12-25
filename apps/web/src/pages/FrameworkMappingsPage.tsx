@@ -36,26 +36,31 @@ type Reuse = { evidenceId: string; title: string; frameworkCount: number; reused
 type Fixture = { code: string; version: string; name: string; provenance: string };
 
 export function FrameworkMappingsPage() {
-  const { status, t } = useI18n();
+  const { status, t, formatNumber } = useI18n();
   const access = useAccess();
   const client = useQueryClient();
   const [page, setPage] = useState(1);
+  const [view, setView] = useState(0);
   const [error, setError] = useState<unknown>(null);
   const matrix = useQuery({
     queryKey: ['framework-mappings', page],
     queryFn: () => api<Paged<Mapping>>(listPath('/framework-mappings', { page, pageSize: LIST_PAGE_SIZE })),
+    enabled: view === 1,
   });
   const coverage = useQuery({
     queryKey: ['mapped-coverage'],
     queryFn: () => api<Coverage>('/framework-mappings/coverage'),
+    enabled: view === 0,
   });
   const reuse = useQuery({
     queryKey: ['evidence-reuse'],
     queryFn: () => api<Reuse[]>('/framework-mappings/reuse'),
+    enabled: view === 2,
   });
   const fixtures = useQuery({
     queryKey: ['framework-fixtures'],
     queryFn: () => api<Fixture[]>('/framework-imports/fixtures'),
+    enabled: view === 3,
   });
   const preview = useMutation({
     mutationFn: (fixture: Fixture) =>
@@ -72,6 +77,7 @@ export function FrameworkMappingsPage() {
       api<Paged<{ id: string; code: string; version: string; status: string; provenance: string }>>(
         '/framework-imports?pageSize=10',
       ),
+    enabled: view === 3,
   });
   const advance = useMutation({
     mutationFn: ({ id, action }: { id: string; action: string }) =>
@@ -83,14 +89,25 @@ export function FrameworkMappingsPage() {
     onError: setError,
   });
 
-  if (matrix.isLoading || coverage.isLoading) return <LoadingBlock label={t('loadingMappings')} />;
-  if (matrix.error) return <ErrorText error={matrix.error} />;
+  if (
+    (view === 0 && coverage.isLoading) ||
+    (view === 1 && matrix.isLoading) ||
+    (view === 2 && reuse.isLoading) ||
+    (view === 3 && (fixtures.isLoading || imports.isLoading))
+  ) {
+    return <LoadingBlock label={t('loadingMappings')} />;
+  }
+  if (matrix.error || coverage.error || reuse.error || fixtures.error || imports.error) {
+    return <ErrorText error={matrix.error || coverage.error || reuse.error || fixtures.error || imports.error} />;
+  }
   return (
-    <div className="workspace">
+    <div className="workspace register-workspace">
       <PageHeader title={t('frameworkMappings')} scope={t('frameworkMappingsScope')} />
       <ErrorText error={error} />
       <ErrorText error={coverage.error} />
       <Views
+        active={view}
+        onActive={setView}
         sections={[
           {
             title: t('coveredControls'),
@@ -101,7 +118,7 @@ export function FrameworkMappingsPage() {
                     <p className="formula">{coverage.data.formula}</p>
                     <Summary
                       items={[
-                        [t('coveredControls'), coverage.data.covered + ' / ' + coverage.data.applicable],
+                        [t('coveredControls'), `${formatNumber(coverage.data.covered)} / ${formatNumber(coverage.data.applicable)}`],
                         [t('nativeCoverage'), coverage.data.nativeCovered],
                         [t('inheritedCoverage'), coverage.data.inheritedCovered],
                         [t('missing'), coverage.data.missing],
@@ -179,7 +196,7 @@ export function FrameworkMappingsPage() {
                   {(reuse.data ?? []).map((item) => (
                     <tr key={item.evidenceId}>
                       <td>{item.title}</td>
-                      <td>{item.frameworkCount}</td>
+                      <td className="tabular">{formatNumber(item.frameworkCount)}</td>
                       <td>{item.reused ? t('yes') : t('no')}</td>
                     </tr>
                   ))}

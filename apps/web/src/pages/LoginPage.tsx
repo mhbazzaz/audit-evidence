@@ -36,12 +36,21 @@ export function LoginPage() {
           <p className="brand-org">{t('brandTitle')}</p>
         </div>
         <h1 className="mt-5 text-[36px] font-[600] tracking-[-0.03em]">{t('evidenceDesk')}</h1>
-        <p className="mt-3 max-w-md text-muted">{t('loginLead')}</p>
-        <svg className="engraving" viewBox="0 0 720 440" fill="none" aria-hidden="true" preserveAspectRatio="none">
-          {Array.from({ length: 68 }, (_, i) => (
-            <path key={i} d={`M-20 ${90 + i * 5} C230 ${-100 + i * 9}, 390 ${560 - i * 8}, 750 ${20 + i * 6}`} />
-          ))}
-        </svg>
+        <p className="mt-3 max-w-md login-lead">{t('loginLead')}</p>
+        <ul className="login-points">
+          <li>
+            <strong>{t('workingRecord')}</strong>
+            <span>{t('workingRecordBody')}</span>
+          </li>
+          <li>
+            <strong>{t('review')}</strong>
+            <span>{t('reviewBody')}</span>
+          </li>
+          <li>
+            <strong>{t('reports')}</strong>
+            <span>{t('reportsBody')}</span>
+          </li>
+        </ul>
       </section>
       <form onSubmit={onSubmit} className="login-card">
         <LanguageSwitch />

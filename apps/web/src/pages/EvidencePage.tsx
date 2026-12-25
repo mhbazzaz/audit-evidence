@@ -8,6 +8,7 @@ import { useDateFilters } from '../lib/filters';
 import { LIST_PAGE_SIZE, listPath, type Paged } from '../lib/list';
 import {
   DateInput,
+  DateRangeFilters,
   Empty,
   ErrorText,
   FilterBar,
@@ -25,7 +26,7 @@ import { useAccess } from '../lib/useAccess';
 const STATUSES = ['', 'DRAFT', 'SUBMITTED', 'UNDER_REVIEW', 'APPROVED', 'REJECTED', 'EXPIRED', 'ARCHIVED'];
 
 export function EvidencePage() {
-  const { t, status } = useI18n();
+  const { t, status, formatDate, formatNumber, formatPlain } = useI18n();
   const access = useAccess();
   const canCreate = access.can('evidence.create');
   const client = useQueryClient();
@@ -38,7 +39,17 @@ export function EvidencePage() {
   const query = useQuery({
     queryKey: ['evidence', q, statusFilter, dates.from, dates.to, page],
     queryFn: () =>
-      api<Paged<{ id: string; title: string; status: string; owner: { displayName: string } }>>(
+      api<
+        Paged<{
+          id: string;
+          title: string;
+          status: string;
+          validUntil: string | null;
+          owner: { displayName: string };
+          controls: Array<{ control: { code: string } }>;
+          documents: Array<{ document: { title: string; currentVersion: number } }>;
+        }>
+      >(
         listPath('/evidence', {
           page,
           pageSize: LIST_PAGE_SIZE,
@@ -78,7 +89,7 @@ export function EvidencePage() {
   }
 
   return (
-    <div>
+    <div className="register-workspace">
       <PageHeader
         title={t('evidence')}
         scope={t('evidenceScope')}
@@ -139,24 +150,20 @@ export function EvidencePage() {
             ))}
           </select>
         </FilterField>
-        <FilterField label={t('validUntilFrom')}>
-          <DateInput
-            value={dates.from}
-            onChange={(event) => {
-              dates.setFrom(event.target.value);
-              setPage(1);
-            }}
-          />
-        </FilterField>
-        <FilterField label={t('validUntilTo')}>
-          <DateInput
-            value={dates.to}
-            onChange={(event) => {
-              dates.setTo(event.target.value);
-              setPage(1);
-            }}
-          />
-        </FilterField>
+        <DateRangeFilters
+          fromLabel={t('validUntilFrom')}
+          toLabel={t('validUntilTo')}
+          from={dates.from}
+          to={dates.to}
+          onFrom={(value) => {
+            dates.setFrom(value);
+            setPage(1);
+          }}
+          onTo={(value) => {
+            dates.setTo(value);
+            setPage(1);
+          }}
+        />
         <button
           className="btn"
           type="button"
@@ -170,6 +177,14 @@ export function EvidencePage() {
           {t('clearFilters')}
         </button>
       </FilterBar>
+      {query.data ? (
+        <div className="register-strip">
+          <div>
+            <span>{t('recordsOnFile')}</span>
+            <strong>{formatNumber(query.data.total)}</strong>
+          </div>
+        </div>
+      ) : null}
       {query.isLoading ? <LoadingBlock label={t('loadingEvidence')} /> : null}
       <ErrorText error={query.error} />
       {query.data?.items.length === 0 ? (
@@ -177,13 +192,31 @@ export function EvidencePage() {
       ) : null}
       {query.data && query.data.items.length > 0 ? (
         <>
-          <Table headers={[t('title'), t('owner'), t('status')]}>
+          <Table headers={[t('title'), t('owner'), t('controls'), t('documents'), t('validUntil'), t('status')]}>
             {query.data.items.map((item) => (
               <tr key={item.id} className="border-b border-[var(--rule)]">
                 <td>
                   <Link to={`/evidence/${item.id}`}>{item.title}</Link>
                 </td>
-                <td>{item.owner.displayName}</td>
+                <td className="meta">{item.owner.displayName}</td>
+                <td className="tabular">
+                  {item.controls.length
+                    ? item.controls
+                        .slice(0, 2)
+                        .map((row) => row.control.code)
+                        .join(', ')
+                    : '—'}
+                  {item.controls.length > 2 ? ` +${formatNumber(item.controls.length - 2)}` : ''}
+                </td>
+                <td className="meta">
+                  {item.documents?.length
+                    ? item.documents
+                        .slice(0, 1)
+                        .map((row) => `${row.document.title} · ${t('version')} ${formatPlain(row.document.currentVersion)}`)
+                        .join(', ') + (item.documents.length > 1 ? ` +${formatNumber(item.documents.length - 1)}` : '')
+                    : '—'}
+                </td>
+                <td className="tabular">{item.validUntil ? formatDate(item.validUntil) : '—'}</td>
                 <td>
                   <Status value={item.status} />
                 </td>

@@ -10,7 +10,7 @@ type Answer = { answer: string; citations: Citation[]; sufficient: boolean };
 type Turn = { id: string; role: 'user' | 'assistant'; text: string; citations?: Citation[]; sufficient?: boolean };
 
 export function AssistantPage() {
-  const { t } = useI18n();
+  const { t, formatPlain } = useI18n();
   const [turns, setTurns] = useState<Turn[]>([]);
   const [activeCitations, setActiveCitations] = useState<Citation[]>([]);
   const [controlId, setControlId] = useState('');
@@ -77,7 +77,7 @@ export function AssistantPage() {
   }
 
   return (
-    <div className="assistant-page">
+    <div className="assistant-page register-workspace">
       <PageHeader title={t('assistantTitle')} scope={t('assistantScope')} />
       <div className="chat-shell">
         <section className="chat-main">
@@ -182,12 +182,12 @@ export function AssistantPage() {
           <ol className="citation-list">
             {activeCitations.map((citation, index) => (
               <li key={`${citation.documentTitle}-${citation.chunkIndex}-${citation.excerpt.slice(0, 24)}`} className="citation-card">
-                <p className="citation-index measured">[{index + 1}]</p>
+                <p className="citation-index measured">[{formatPlain(index + 1)}]</p>
                 <p className="font-[500]">
                   {t('citationLine', {
                     title: citation.documentTitle,
-                    page: citation.page ? t('pageN', { page: citation.page }) : '',
-                    chunk: citation.chunkIndex,
+                    page: citation.page ? t('pageN', { page: formatPlain(citation.page) }) : '',
+                    chunk: formatPlain(citation.chunkIndex),
                   })}
                 </p>
                 <p className="text-[var(--muted)]">{citation.excerpt}</p>

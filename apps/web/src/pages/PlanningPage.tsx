@@ -2,7 +2,9 @@ import { RecordTable as Table, ActionDialog, Views } from '../components/Workspa
 import { FormEvent, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../lib/api';
-import { ErrorText, FormField, LoadingBlock, PageHeader } from '../components/ui';
+import { HorizontalBars } from '../components/charts';
+import { DateInput, ErrorText, FormField, LoadingBlock, PageHeader } from '../components/ui';
+import { todayIso } from '../lib/dates';
 import { useI18n } from '../i18n/I18nProvider';
 import { useAccess } from '../lib/useAccess';
 
@@ -15,7 +17,7 @@ type Plan = {
 };
 
 export function PlanningPage() {
-  const { t, locale } = useI18n();
+  const { t, locale, formatNumber, formatPlain } = useI18n();
   const access = useAccess();
   const client = useQueryClient();
   const [error, setError] = useState<unknown>(null);
@@ -24,8 +26,17 @@ export function PlanningPage() {
     allocatedHours: number;
   } | null>(null);
   const [sample, setSample] = useState<string[] | null>(null);
-  const universe = useQuery({ queryKey: ['universe'], queryFn: () => api<Universe[]>('/audit-universe') });
-  const plans = useQuery({ queryKey: ['annual-plans'], queryFn: () => api<Plan[]>('/annual-plans') });
+  const [view, setView] = useState(0);
+  const universe = useQuery({
+    queryKey: ['universe'],
+    queryFn: () => api<Universe[]>('/audit-universe'),
+    enabled: view === 0,
+  });
+  const plans = useQuery({
+    queryKey: ['annual-plans'],
+    queryFn: () => api<Plan[]>('/annual-plans'),
+    enabled: view === 1,
+  });
   const workload = useQuery({
     queryKey: ['workload'],
     queryFn: () =>
@@ -39,8 +50,8 @@ export function PlanningPage() {
           completion: boolean;
         }>
       >('/workload'),
+    enabled: view === 3,
   });
-  const me = useQuery({ queryKey: ['me'], queryFn: () => api<{ id: string }>('/auth/me') });
   const addUniverse = useMutation({
     mutationFn: (body: { code: string; name: string; kind: string }) =>
       api('/audit-universe', { method: 'POST', body: JSON.stringify(body) }),
@@ -75,13 +86,19 @@ export function PlanningPage() {
     onError: setError,
   });
 
-  if (universe.isLoading || plans.isLoading) return <LoadingBlock label={t('loadingPlanning')} />;
-  if (universe.error) return <ErrorText error={universe.error} />;
+  if ((view === 0 && universe.isLoading) || (view === 1 && plans.isLoading) || (view === 3 && workload.isLoading)) {
+    return <LoadingBlock label={t('loadingPlanning')} />;
+  }
+  if (universe.error || plans.error || workload.error) {
+    return <ErrorText error={universe.error || plans.error || workload.error} />;
+  }
   return (
-    <div className="workspace">
+    <div className="workspace register-workspace">
       <PageHeader title={t('planning')} scope={t('planningScope')} />
       <ErrorText error={error} />
       <Views
+        active={view}
+        onActive={setView}
         sections={[
           {
             title: locale === 'fa' ? 'دامنه ممیزی' : 'Audit universe',
@@ -126,7 +143,7 @@ export function PlanningPage() {
                       <td>{item.code}</td>
                       <td>{item.name}</td>
                       <td>{item.kind}</td>
-                      <td>{item.inherentScore}</td>
+                      <td className="tabular">{formatNumber(item.inherentScore)}</td>
                     </tr>
                   ))}
                 </Table>
@@ -165,9 +182,9 @@ export function PlanningPage() {
                 <Table headers={[t('year'), t('capacityHours'), t('planEngagements'), '']}>
                   {(plans.data ?? []).map((item) => (
                     <tr key={item.id}>
-                      <td>{item.year}</td>
-                      <td>{item.capacityHours}</td>
-                      <td>{item.engagements.length}</td>
+                      <td className="tabular">{formatPlain(item.year)}</td>
+                      <td className="tabular">{formatNumber(item.capacityHours)}</td>
+                      <td className="tabular">{formatNumber(item.engagements.length)}</td>
                       <td>
                         <button
                           type="button"
@@ -183,7 +200,7 @@ export function PlanningPage() {
                     </tr>
                   ))}
                 </Table>
-                {access.can('audit.plan') && plans.data?.[0] && me.data ? (
+                {access.can('audit.plan') && plans.data?.[0] && access.me.data ? (
                   <ActionDialog title={t('addEngagement')} mutation={addEngagement} secondary>
                     <form
                       className="task-form"
@@ -194,7 +211,7 @@ export function PlanningPage() {
                           planId: String(form.get('planId')),
                           name: String(form.get('name') ?? ''),
                           hours: Number(form.get('hours')),
-                          ownerId: me.data!.id,
+                          ownerId: access.me.data!.id,
                           startsOn: String(form.get('startsOn') ?? ''),
                           endsOn: String(form.get('endsOn') ?? ''),
                         });
@@ -204,7 +221,7 @@ export function PlanningPage() {
                         <select id="engPlan" name="planId" required className="field">
                           {plans.data.map((row) => (
                             <option key={row.id} value={row.id}>
-                              {row.year}
+                              {formatPlain(row.year)}
                             </option>
                           ))}
                         </select>
@@ -216,10 +233,10 @@ export function PlanningPage() {
                         <input id="engHours" className="field" name="hours" type="number" required />
                       </FormField>
                       <FormField id="engStart" label={t('startsOn')}>
-                        <input id="engStart" className="field" name="startsOn" type="date" required />
+                        <DateInput id="engStart" name="startsOn" required defaultValue={todayIso()} />
                       </FormField>
                       <FormField id="engEnd" label={t('endsOn')}>
-                        <input id="engEnd" className="field" name="endsOn" type="date" required />
+                        <DateInput id="engEnd" name="endsOn" required defaultValue={todayIso(30)} />
                       </FormField>
                       <button className="btn-primary" type="submit">
                         {t('addEngagement')}
@@ -229,8 +246,8 @@ export function PlanningPage() {
                 ) : null}
                 {planDetail ? (
                   <p>
-                    {t('overbooked')}: {planDetail.overbooked.length} · {t('allocatedHours')}:{' '}
-                    {planDetail.allocatedHours}
+                    {t('overbooked')}: {formatNumber(planDetail.overbooked.length)} · {t('allocatedHours')}:{' '}
+                    {formatNumber(planDetail.allocatedHours)}
                   </p>
                 ) : null}
               </>
@@ -280,13 +297,25 @@ export function PlanningPage() {
             title: t('workload'),
             content: (
               <>
+                {(workload.data ?? []).length ? (
+                  <div className="mb-4">
+                    <HorizontalBars
+                      title={t('workload')}
+                      scope={locale === 'fa' ? 'تعداد کارهای باز در هر مرحله' : 'Open work items by stage'}
+                      rows={(workload.data ?? []).map((item) => ({
+                        label: item.name ?? item.stage,
+                        value: item.count,
+                      }))}
+                    />
+                  </div>
+                ) : null}
                 <Table headers={[t('name'), t('stage'), '#', t('elapsedMinutes'), t('status')]}>
                   {(workload.data ?? []).map((item) => (
                     <tr key={item.id}>
                       <td>{item.name ?? '—'}</td>
                       <td>{item.stage}</td>
-                      <td>{item.count}</td>
-                      <td>{item.elapsedMinutes}</td>
+                      <td className="tabular">{formatNumber(item.count)}</td>
+                      <td className="tabular">{formatNumber(item.elapsedMinutes)}</td>
                       <td>{item.completion ? t('COMPLETED') : t('OPEN')}</td>
                     </tr>
                   ))}

@@ -143,8 +143,8 @@ export function IconSend(props: IconProps) {
 export function AuditMark() {
   return (
     <svg className="brand-mark" viewBox="0 0 36 36" aria-hidden="true">
-      <path fill="#9be5bd" d="M1 27 15 3h7L8 27zm10 0L23 6l4 7-8 14z" />
-      <path fill="#fff" d="m22 27 6.5-11L35 27z" />
+      <path fill="#70a69a" d="M1 27 15 3h7L8 27zm10 0L23 6l4 7-8 14z" />
+      <path fill="#e8efed" d="m22 27 6.5-11L35 27z" />
     </svg>
   );
 }

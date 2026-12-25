@@ -2,7 +2,7 @@
 
 AI Audit Evidence Manager helps an audit team answer three questions. Which controls have current evidence? Which exact files did a reviewer approve? Who owns the unresolved work?
 
-The application runs on premises with an English and Persian web interface. Users can change language with one header button. Persian uses right-to-left layout and Jalali date entry. Record titles and uploaded content retain their original language.
+The application runs on premises with an English and Persian web interface. Users can change language with one header button. Persian uses right-to-left layout and a Jalali date picker. Record titles and uploaded content retain their original language.
 
 ## Work by role
 

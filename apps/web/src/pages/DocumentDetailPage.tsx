@@ -7,7 +7,7 @@ import { useI18n } from '../i18n/I18nProvider';
 import { useAccess } from '../lib/useAccess';
 
 export function DocumentDetailPage() {
-  const { t } = useI18n();
+  const { t, formatPlain } = useI18n();
   const access = useAccess();
   const canManage = access.can('document.manage');
   const { id } = useParams();
@@ -24,7 +24,11 @@ export function DocumentDetailPage() {
   });
   const addVersion = useMutation({
     mutationFn: (form: FormData) => api(`/documents/${id}/versions`, { method: 'POST', body: form }),
-    onSuccess: () => client.invalidateQueries({ queryKey: ['document', id] }),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: ['document', id] });
+      void client.invalidateQueries({ queryKey: ['documents'] });
+      void client.invalidateQueries({ queryKey: ['evidence'] });
+    },
   });
 
   async function onVersion(event: FormEvent<HTMLFormElement>) {
@@ -44,9 +48,9 @@ export function DocumentDetailPage() {
   const document = query.data!;
   const current = document.versions[0];
   return (
-    <div className="work-grid">
+    <div className="work-grid record-workspace">
       <div>
-        <PageHeader title={document.title} scope={t('versionN', { version: current?.version ?? 1 })} />
+        <PageHeader title={document.title} scope={t('versionN', { version: formatPlain(current?.version ?? 1) })} />
         <Status value={document.status} />
         <pre className="mt-4 max-h-[60vh] overflow-auto whitespace-pre-wrap rounded-[var(--radius)] border border-[var(--rule)] bg-[var(--surface)] p-4">
           {current?.extractedText || t('extractionPending')}
@@ -55,7 +59,7 @@ export function DocumentDetailPage() {
         <ul className="record-list">
           {document.versions.map((version) => (
             <li key={version.version} className="flex justify-between gap-3">
-              <span>{t('versionFile', { file: version.fileName, version: version.version })}</span>
+              <span>{t('versionFile', { file: version.fileName, version: formatPlain(version.version) })}</span>
               <Status value={version.status} />
             </li>
           ))}

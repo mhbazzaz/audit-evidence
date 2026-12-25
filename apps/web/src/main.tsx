@@ -6,11 +6,19 @@ import App from './App';
 import { applyDocumentLocale, I18nProvider, readStoredLocale } from './i18n/I18nProvider';
 import './index.css';
 import './components/workspace.css';
+import './theme.css';
 
 applyDocumentLocale(readStoredLocale());
 
 const queryClient = new QueryClient({
-  defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } },
+  defaultOptions: {
+    queries: {
+      retry: 1,
+      refetchOnWindowFocus: false,
+      staleTime: 30_000,
+      gcTime: 5 * 60_000,
+    },
+  },
 });
 
 createRoot(document.getElementById('root')!).render(

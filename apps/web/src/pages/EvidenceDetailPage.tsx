@@ -54,7 +54,7 @@ type EvidenceDetail = {
 };
 
 export function EvidenceDetailPage() {
-  const { t, formatDate, formatDateTime } = useI18n();
+  const { t, formatDate, formatDateTime, formatPlain } = useI18n();
   const access = useAccess();
   const canUpdate = access.can('evidence.update');
   const canSubmit = access.can('evidence.submit');
@@ -167,19 +167,28 @@ export function EvidenceDetailPage() {
   const item = query.data!;
   const submission = item.currentSubmission;
   const editable = item.status === 'DRAFT' || item.status === 'REJECTED';
+  const showReview =
+    (canSubmit && item.status === 'DRAFT') ||
+    (selfReview && item.status === 'UNDER_REVIEW') ||
+    (canApprove && !selfReview && item.status === 'UNDER_REVIEW') ||
+    (canReject && !selfReview && item.status === 'UNDER_REVIEW') ||
+    (canApprove && item.reviewIntegrity === 'UNVERIFIED');
+  const showInspector = canAct && ((canUpdate && editable) || showReview);
 
   return (
-    <div className={canAct ? 'work-grid' : undefined}>
-      <div>
+    <div className={showInspector ? 'work-grid record-workspace' : 'record-workspace'}>
+      <div className="record-object">
         <PageHeader title={item.title} scope={t('ownerName', { name: item.owner.displayName })} />
-        <Status value={item.status} />
+        <div className="record-meta">
+          <Status value={item.status} />
+          <span className="tabular">
+            {t('validRange', {
+              from: item.validFrom ? formatDate(item.validFrom) : t('openDate'),
+              to: item.validUntil ? formatDate(item.validUntil) : t('openDate'),
+            })}
+          </span>
+        </div>
         <p className="mt-3">{item.description}</p>
-        <p className="mt-2 text-[var(--muted)] tabular">
-          {t('validRange', {
-            from: item.validFrom ? formatDate(item.validFrom) : t('openDate'),
-            to: item.validUntil ? formatDate(item.validUntil) : t('openDate'),
-          })}
-        </p>
         {item.reviewComment ? <p className="mt-2">{t('reviewComment', { comment: item.reviewComment })}</p> : null}
 
         {submission ? (
@@ -196,7 +205,7 @@ export function EvidenceDetailPage() {
                 <li key={document.documentVersionId} className="review-file">
                   <Link to={`/documents/${document.documentId}`}>{document.documentTitle}</Link>
                   <span>
-                    {t('reviewedVersion', { version: document.version })} · {document.fileName}
+                    {t('reviewedVersion', { version: formatPlain(document.version) })} · {document.fileName}
                   </span>
                   <span className="measured">{t('checksumLabel', { checksum: document.checksum })}</span>
                   <div className="review-file-actions">
@@ -252,7 +261,7 @@ export function EvidenceDetailPage() {
             <li key={document.documentId}>
               <Link to={`/documents/${document.documentId}`}>{document.title}</Link>
               <span className="ms-2 text-[var(--muted)]">
-                {document.latestVersion ? t('latestVersion', { version: document.latestVersion }) : t('openDate')}
+                {document.latestVersion ? t('latestVersion', { version: formatPlain(document.latestVersion) }) : t('openDate')}
               </span>
             </li>
           ))}
@@ -284,7 +293,7 @@ export function EvidenceDetailPage() {
           {(submissions.data?.items ?? []).map((entry) => (
             <li key={entry.id}>
               <Status value={entry.integrity} />
-              {` #${entry.revision} ${entry.submittedBy.displayName} `}
+              {` #${formatPlain(entry.revision)} ${entry.submittedBy.displayName} `}
               <span className="text-[var(--muted)] tabular">{formatDateTime(entry.submittedAt)}</span>
               {entry.reviewDecision ? (
                 <>
@@ -306,7 +315,7 @@ export function EvidenceDetailPage() {
           ))}
         </ol>
       </div>
-      {canAct ? (
+      {showInspector ? (
         <aside className="inspector-stack">
           {canUpdate && editable ? (
             <>
@@ -341,10 +350,10 @@ export function EvidenceDetailPage() {
               <form onSubmit={saveDates} className="panel">
                 <h3>{t('validity')}</h3>
                 <FormField id="validFrom" label={t('validFrom')}>
-                  <DateInput id="validFrom" name="validFrom" defaultValue={localDateInput(item.validFrom)} />
+                  <DateInput id="validFrom" name="validFrom" optional={!item.validFrom} defaultValue={localDateInput(item.validFrom)} />
                 </FormField>
                 <FormField id="validUntil" label={t('validUntil')}>
-                  <DateInput id="validUntil" name="validUntil" defaultValue={localDateInput(item.validUntil)} />
+                  <DateInput id="validUntil" name="validUntil" optional={!item.validUntil} defaultValue={localDateInput(item.validUntil)} />
                 </FormField>
                 <button className="btn" type="submit">
                   {t('saveValidity')}
@@ -352,6 +361,7 @@ export function EvidenceDetailPage() {
               </form>
             </>
           ) : null}
+          {showReview ? (
           <div className="panel review-stack">
             {canSubmit && item.status === 'DRAFT' ? (
               <button
@@ -400,6 +410,9 @@ export function EvidenceDetailPage() {
             ) : null}
             <ErrorText error={error || act.error || update.error} />
           </div>
+          ) : (
+            <ErrorText error={error || act.error || update.error} />
+          )}
         </aside>
       ) : null}
     </div>
@@ -407,7 +420,7 @@ export function EvidenceDetailPage() {
 }
 
 function AssessmentPanel({ evidenceId }: { evidenceId: string }) {
-  const { t, locale, formatDateTime } = useI18n();
+  const { t, locale, formatDateTime, formatNumber } = useI18n();
   const client = useQueryClient();
   const history = useQuery({
     queryKey: ['assessments', evidenceId],
@@ -430,7 +443,7 @@ function AssessmentPanel({ evidenceId }: { evidenceId: string }) {
   const labels: Record<string, string> =
     locale === 'fa'
       ? {
-          relevance: 'ارتباط',
+          relevance: 'مرتبط بودن',
           completeness: 'کامل بودن',
           freshness: 'به‌روز بودن',
           authenticity: 'اصالت',
@@ -454,14 +467,14 @@ function AssessmentPanel({ evidenceId }: { evidenceId: string }) {
       <ErrorText error={history.error || assess.error} />
       {latest ? (
         <>
-          <strong>{latest.complete ? latest.weightedMean?.toFixed(1) : t('incompleteAssessment')}</strong>
+          <strong className="measured">{latest.complete && latest.weightedMean != null ? formatNumber(Number(latest.weightedMean.toFixed(1))) : t('incompleteAssessment')}</strong>
           <small>{formatDateTime(latest.createdAt)}</small>
           {Object.entries(latest.scores ?? {}).map(([key, item]) => (
             <details key={key}>
               <summary>
                 <span>{labels[key] ?? key}</span>
                 <meter aria-label={labels[key] ?? key} min={0} max={100} value={item.score ?? 0} />
-                <b>{item.score ?? '—'}</b>
+                <b className="measured">{item.score == null ? '—' : formatNumber(item.score)}</b>
               </summary>
               <p dir="auto">{item.reason}</p>
             </details>

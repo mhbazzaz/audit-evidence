@@ -14,11 +14,13 @@ export function ActionDialog({
   mutation,
   children,
   secondary = false,
+  wide = false,
 }: {
   title: string;
   mutation: Mutation;
   children: ReactNode;
   secondary?: boolean;
+  wide?: boolean;
 }) {
   const { t, locale } = useI18n();
   const id = useId();
@@ -55,11 +57,11 @@ export function ActionDialog({
       {saved && (
         <span role="status" className="save-toast">
           <Check size={16} />
-          {locale === 'fa' ? 'انجام شد' : 'Done'}
+          {locale === 'fa' ? 'ذخیره شد' : 'Done'}
         </span>
       )}
       <dialog
-        className="create-dialog task-sheet"
+        className={`create-dialog task-sheet${wide ? ' workflow-dialog' : ''}`}
         ref={dialog}
         aria-labelledby={id}
         onCancel={(event) => {
@@ -122,32 +124,43 @@ export function RecordTable({ headers, children }: { headers: string[]; children
 }
 
 export function Summary({ items }: { items: [string, ReactNode][] }) {
+  const { formatNumber } = useI18n();
   return (
     <dl className="ledger-summary">
       {items.map(([label, value]) => (
         <div key={label}>
           <dt>{label}</dt>
-          <dd>{value ?? '—'}</dd>
+          <dd>{typeof value === 'number' ? formatNumber(value) : (value ?? '—')}</dd>
         </div>
       ))}
     </dl>
   );
 }
 
-export function Views({ sections }: { sections: { title: string; content: ReactNode }[] }) {
-  const [active, select] = useState(0);
+export function Views({
+  sections,
+  active,
+  onActive,
+}: {
+  sections: { title: string; content: ReactNode }[];
+  active?: number;
+  onActive?: (index: number) => void;
+}) {
+  const [internal, select] = useState(0);
+  const current = active ?? internal;
+  const setActive = onActive ?? select;
   const id = useId();
   return (
     <div className="record-views">
       <div className="view-switch">
         {sections.map(({ title }, i) => (
-          <button key={i} type="button" aria-pressed={i === active} aria-controls={id} onClick={() => select(i)}>
+          <button key={i} type="button" aria-pressed={i === current} aria-controls={id} onClick={() => setActive(i)}>
             {title}
           </button>
         ))}
       </div>
-      <section id={id} className="register-section" aria-label={sections[active].title}>
-        {sections[active].content}
+      <section id={id} className="register-section" aria-label={sections[current].title}>
+        {sections[current].content}
       </section>
     </div>
   );

@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+  <head>
+    <meta charset="utf-8" />
+    <title>AI Audit Evidence Manager — Full guide</title>
+    <link rel="stylesheet" href="./print.css" />
+  </head>
+  <body>
+    <section class="cover">
+      <p class="doc-type">Operator and administrator guide</p>
+      <h1>AI Audit Evidence Manager</h1>
+      <p class="lead">
+        What the application is, how a review actually works, and how to use and customize every runtime component and workspace.
+      </p>
+      <div class="cover-facts">
+        <div>
+          <strong>Who it is for</strong>
+          <span>Evidence owners, reviewers, audit managers, administrators and viewers.</span>
+        </div>
+        <div>
+          <strong>How it runs</strong>
+          <span>On premises, with English and Persian, Jalali dates in Persian.</span>
+        </div>
+        <div>
+          <strong>What this guide covers</strong>
+          <span>Start-up, each workspace, customization, and the limits of the local stack.</span>
+        </div>
+      </div>
+      <p class="meta">Demo Bank records are samples. Coverage is not a certification decision.</p>
+    </section>
+    <main class="page">
+      <h2>1. What this application is</h2>
+      <p>
+        AI Audit Evidence Manager helps an organization collect proof that controls are working, review that proof, and follow unresolved work.
+        It runs on premises. The web interface supports English and Persian. One header button switches language. Persian uses right-to-left layout and Jalali dates.
+      </p>
+      <p>The product keeps these records distinct:</p>
+      <table>
+        <thead><tr><th>Record</th><th>Meaning</th></tr></thead>
+        <tbody>
+          <tr><td>Standard</td><td>A framework the organization follows, such as a sample ISO catalog.</td></tr>
+          <tr><td>Requirement</td><td>An obligation that must be met.</td></tr>
+          <tr><td>Control</td><td>The activity used to meet a requirement.</td></tr>
+          <tr><td>Document</td><td>A file and its versions, checksums and processing state.</td></tr>
+          <tr><td>Evidence</td><td>A claim linked to controls and supported by documents.</td></tr>
+          <tr><td>Submission</td><td>The pinned files and control details sent for one review.</td></tr>
+          <tr><td>Finding</td><td>A problem found during audit work.</td></tr>
+          <tr><td>Remediation</td><td>The assigned action that closes that problem.</td></tr>
+        </tbody>
+      </table>
+      <p>
+        Uploading a spreadsheet makes the file available. Linking it to a control, submitting it, and obtaining an independent decision establishes what the team reviewed.
+        A later upload does not rewrite the submitted version.
+      </p>
+
+      <h2>2. How a review works</h2>
+      <ol>
+        <li>The audit manager plans capacity in Planning and opens an engagement in Audits. A request can go to an owner with a due date.</li>
+        <li>The owner uploads a file in Documents, waits until processing is Ready, creates draft evidence, maps a control and attaches the document. The owner can also answer a request.</li>
+        <li>Submit pins the current ready versions. A reviewer who did not own or submit the item approves it, or rejects it with a comment.</li>
+        <li>A rejection requires a comment. Editing a rejected item returns it to Draft. Earlier submissions stay in history.</li>
+        <li>Findings and remediation track remaining problems. Dashboard and Reports show coverage. Saving a snapshot freezes the figures used for CSV, PDF or DOCX export.</li>
+      </ol>
+      <p class="note">
+        Readiness equals covered active controls divided by applicable active controls. An approval counts when validity has started and has not ended.
+        If no controls are active, no percentage is shown.
+      </p>
+
+      <h2>3. How to start and sign in</h2>
+      <p>Use Node.js 22.12 or later, npm, and Docker Compose v2. From the repository root:</p>
+      <pre>npm start</pre>
+      <p>
+        The launcher creates a missing .env, installs dependencies, starts Compose services, migrates, seeds an empty database, builds the API and starts Vite.
+        Open the printed URL, usually http://localhost:5173. If that port is busy the launcher may use 4173. The API usually listens on 3000.
+      </p>
+      <table>
+        <thead><tr><th>User</th><th>Password</th><th>Role</th></tr></thead>
+        <tbody>
+          <tr><td>admin</td><td>Admin123!</td><td>Administrator</td></tr>
+          <tr><td>auditor</td><td>Auditor123!</td><td>Audit Manager</td></tr>
+          <tr><td>reviewer</td><td>Reviewer123!</td><td>Reviewer</td></tr>
+          <tr><td>owner</td><td>Owner123!</td><td>Evidence Owner</td></tr>
+        </tbody>
+      </table>
+      <p>Useful variants: <code>npm start -- --skip-models</code>, <code>npm start -- --seed</code>, <code>npm start -- --db-only --seed</code>, <code>npm start -- --kill-port</code>.</p>
+      <p>Stop the app with Ctrl+C. Keep containers with <code>docker compose stop</code>. <code>npm run infra:down</code> removes containers and keeps named volumes.</p>
+
+      <h2>4. Runtime stack: use and customize</h2>
+      <h3>Node.js and the launcher</h3>
+      <p>The launcher is <code>scripts/start-local.mjs</code>. It expects PostgreSQL on localhost:5432 and the database named by POSTGRES_DB. Do not point the demo launcher at a shared production database.</p>
+      <h3>React web app</h3>
+      <p>
+        The interface lives in <code>apps/web</code>. It stores tokens in sessionStorage and calls <code>/api/v1</code> through the Vite proxy.
+        Customize the browser token endpoint at build time with <code>VITE_KEYCLOAK_TOKEN_URL</code> and <code>VITE_KEYCLOAK_CLIENT_ID</code>.
+        Shared labels live in <code>apps/web/src/i18n/messages.ts</code>. Keep one language switch.
+      </p>
+      <h3>NestJS API</h3>
+      <p>
+        The API lives in <code>apps/api</code> and serves <code>/api/v1</code>. Health is public. Other routes require a bearer token.
+        Permissions are checked on the server. Tenant identity comes from the signed-in profile. OpenAPI is at <code>/api/docs</code>.
+        After API code changes, rebuild or restart the launcher. Watch mode uses <code>npm run dev:api</code>.
+      </p>
+      <h3>PostgreSQL, Prisma and pgvector</h3>
+      <p>
+        Set <code>DATABASE_URL</code>. Install the vector extension before the first migration. Apply committed migrations with <code>npm run db:migrate</code>.
+        Do not edit applied migrations and do not reset a populated database to recover from a failed migrate.
+        Seed only when you intend to add demo records: <code>npm run db:seed</code>.
+      </p>
+      <h3>Keycloak</h3>
+      <p>
+        Local URL http://localhost:8080, realm <code>aem</code>, public client <code>aem-web</code>, audience <code>aem-api</code>.
+        The console admin is not the Demo Bank admin user. Create the Keycloak account first, then provision the local profile with the same subject.
+        Allowed web origins include localhost:5173 and localhost:4173. Replace demo users before shared use.
+      </p>
+      <h3>MinIO or disk</h3>
+      <p>
+        Default <code>STORAGE_DRIVER=minio</code>. Disk mode uses <code>STORAGE_DRIVER=disk</code> and <code>DISK_STORAGE_ROOT</code>.
+        Upload limit is <code>MAX_UPLOAD_BYTES</code>, default 25 MiB. Allowed types include PDF, Office files, text, CSV and common images.
+        If <code>CLAMAV_HOST</code> is set, uploads are scanned. Integrity reports WORM only when the provider confirms it.
+      </p>
+      <h3>Redis and document processing</h3>
+      <p>
+        <code>REDIS_URL</code> carries BullMQ jobs. After upload the worker extracts text, chunks it, stores embeddings when the model is available, and indexes Elasticsearch.
+        If the queue cannot start, processing may run inline. Administrators can rebuild search with Administration → Rebuild index.
+      </p>
+      <h3>Elasticsearch</h3>
+      <p>Set <code>ELASTICSEARCH_URL</code>. Search is scoped to documents the user may read. Clearing the search field restores the first page of visible text.</p>
+      <h3>Ollama</h3>
+      <p>
+        Defaults: chat <code>llama3.2:3b</code>, embeddings <code>nomic-embed-text</code>, URL <code>OLLAMA_URL</code>.
+        The assistant answers only from retrieved chunks and must cite them. If evidence is insufficient it says so.
+        Core audit work can run without models by starting with <code>--skip-models</code>.
+      </p>
+      <h3>Workflow engines</h3>
+      <p>
+        Default <code>WORKFLOW_ENGINE=local</code>. Set <code>camunda</code> and <code>ZEEBE_REST_URL</code> only after the broker is reachable and matching definitions are deployed.
+        Published designer revisions stay pinned on running instances. A failed remote start can be retried after checking that a remote instance was not already created.
+      </p>
+      <h3>Other environment controls</h3>
+      <ul>
+        <li><code>WEB_ORIGIN</code> and <code>API_PORT</code> for local routing.</li>
+        <li><code>AUTH_MODE=keycloak</code> for the real identity path.</li>
+        <li><code>RISK_APPETITE</code> default 9, range 1 to 25.</li>
+        <li><code>EVIDENCE_RETENTION_DAYS</code> before a purge preview.</li>
+        <li><code>EVIDENCE_FEEDS</code> JSON for live collectors. Fixture runs are demonstrations only.</li>
+        <li><code>LICENSE_PUBLIC_KEY</code> before importing a license.</li>
+      </ul>
+
+      <h2>5. Workspaces: how to use and what you can change</h2>
+      <table>
+        <thead><tr><th>Workspace</th><th>How to use</th><th>How to customize</th></tr></thead>
+        <tbody>
+          <tr><td>Dashboard</td><td>Read coverage, missing evidence, pending reviews, evidence status and daily ledger counts.</td><td>Figures come from <code>/compliance/dashboard</code>. Select a chart mark to read its value. Change source evidence, not the chart labels, to change the numbers.</td></tr>
+          <tr><td>Standards and Controls</td><td>Maintain the catalog. Open a control to see mapped evidence.</td><td>Requires <code>control.manage</code> to create records. Codes should stay unique in the organization.</td></tr>
+          <tr><td>Common controls and mappings</td><td>Attach approved evidence to a shared control, then map it to framework controls. Partial maps do not close a gap.</td><td>Import synthetic frameworks only as fixtures with provenance.</td></tr>
+          <tr><td>Documents</td><td>Upload, add versions, wait for Ready, download permitted versions.</td><td>Change size, MIME allow-list and storage driver in API configuration.</td></tr>
+          <tr><td>Evidence</td><td>Create a draft, map controls, attach files, submit, review pinned versions.</td><td>Validity dates use Gregorian or Jalali according to language. Lists page at 10 rows.</td></tr>
+          <tr><td>Requests</td><td>Assign, draft a response, return incomplete work, accept a later revision.</td><td>SLA hours follow the reminder policy timezone. Accepting a response does not approve evidence.</td></tr>
+          <tr><td>Audits, findings, remediation</td><td>Set scope and dates, raise findings, assign owners, complete actions with evidence.</td><td>Closing a finding requires approved evidence and an independent reviewer.</td></tr>
+          <tr><td>Planning</td><td>Maintain the universe, capacity, samples and workload. Ranked bars use live workload counts.</td><td>Capacity hours and sample seed are entered on the page. Overbooked owners are listed from the plan.</td></tr>
+          <tr><td>Risks</td><td>Assess likelihood and impact from 1 to 5. Select a heatmap cell to list the risks in it.</td><td>Appetite and acceptance rules are environment and permission settings. Residual scores replace inherent scores when present.</td></tr>
+          <tr><td>Workflows</td><td>Build a graph of approval steps and parallel reviews, then validate, publish, start and complete tasks.</td><td>Drag a piece onto a connector, or use Add step and Move up. Choose local or Camunda on the definition. Publishing a new revision does not rewrite old instances.</td></tr>
+          <tr><td>Connectors and control tests</td><td>Configure a source, run collection, evaluate rules. Unknown means inputs could not decide.</td><td>Live feeds need <code>EVIDENCE_FEEDS</code> and a secret token. Do not treat fixture success as a live pass.</td></tr>
+          <tr><td>Search and Assistant</td><td>Search with Ctrl+K or Cmd+K. Ask a question and open citations.</td><td>Change models in Ollama settings. Scope a question to a control when needed.</td></tr>
+          <tr><td>Gap analysis</td><td>Run analysis, inspect findings and citations, accept or reject a draft suggestion.</td><td>Suggestions stay advisory until a person accepts them.</td></tr>
+          <tr><td>Integrity</td><td>Inspect custody, place a hold, export a package, read the verification result.</td><td>Signing keys are generated under <code>data/signing</code> and must be preserved for later verification.</td></tr>
+          <tr><td>Regulatory change</td><td>Import a circular, review obligations, approve resulting work.</td><td>Future effective dates stay out of current obligations until they apply. Repeat import of the same digest is idempotent.</td></tr>
+          <tr><td>Vendors</td><td>Create a supplier, issue a time-limited invitation, keep the token confidential.</td><td>Supplier portal calls use <code>X-Supplier-Token</code>. One supplier cannot read another.</td></tr>
+          <tr><td>Reports and benchmarks</td><td>Choose a period, save a snapshot, export CSV, PDF or DOCX. Compare with the latest snapshot.</td><td>A change from 70 to 80 is ten percentage points. Small cohorts stay suppressed. Missing observations stay empty.</td></tr>
+          <tr><td>Organization and Administration</td><td>Manage units, membership, roles, audit log, outbox replay and reindex.</td><td>Permission codes are loaded from the database on each request. Seed does not restore removed grants.</td></tr>
+          <tr><td>Operations</td><td>Refresh health, queue backlog, failed collections, holds and license state.</td><td>Ready requires database and storage. Elasticsearch, Ollama and workflow are reported separately.</td></tr>
+        </tbody>
+      </table>
+
+      <h2>6. Roles and daily path</h2>
+      <ul>
+        <li>Evidence Owner: upload, draft, submit, answer requests, repair rejected evidence.</li>
+        <li>Reviewer: open the submitted version, approve or reject, avoid reviewing own submissions.</li>
+        <li>Audit Manager: plan, request, find, remediate, report.</li>
+        <li>Administrator: access, organization, integrations, operations.</li>
+        <li>Viewer: read permitted records and search accessible text.</li>
+      </ul>
+      <p>If a menu item is missing, the signed-in role lacks that permission. Direct URL entry returns the user to an allowed page.</p>
+
+      <h2>7. Language, dates and appearance</h2>
+      <p>
+        English is the default. Persian uses Vazirmatn, right-to-left layout and Jalali input such as 1405/01/01, including Persian digits.
+        Light and dark themes are available. On a narrow screen, open Menu to change workspace.
+        Charts stay two-dimensional. Select a mark to read the exact figure.
+      </p>
+
+      <h2>8. Customize without breaking the audit trail</h2>
+      <ul>
+        <li>Change configuration in environment files and rebuild the web app when a Vite variable changes.</li>
+        <li>Add translations in both English and Persian dictionaries.</li>
+        <li>Keep server-side authorization. Hiding a button is not access control.</li>
+        <li>Do not rewrite historical submissions when a file is replaced.</li>
+        <li>Back up PostgreSQL, object storage, Keycloak state and signing keys together.</li>
+      </ul>
+
+      <h2>9. Limits to keep in view</h2>
+      <p>
+        Live directory, hypervisor and scanner connectors need configured feeds. Object-lock retention depends on the storage provider.
+        Hardware signing and a timestamp authority are not part of the default local stack.
+        An air-gapped install must stage packages, images, models and OCR assets first.
+        Restore drills belong on the target environment.
+      </p>
+      <p class="meta">Companion files: Persian guide and Persian product proposal in the same docs/pdf folder.</p>
+    </main>
+  </body>
+</html>

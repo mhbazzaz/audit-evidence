@@ -1,8 +1,10 @@
-import { useState, type ChangeEvent, type ReactNode } from 'react';
+import { Children, cloneElement, isValidElement, type ChangeEvent, type ReactNode } from 'react';
 import { useI18n } from '../i18n/I18nProvider';
 import { isPermissionError } from '../lib/access';
 import { statusTone } from '../lib/status';
-import { gregorianToJalaliInput, jalaliInputToGregorian, normalizeDigits } from '../lib/calendar';
+import { DateInput } from './DateField';
+
+export { DateInput, DateTimeInput } from './DateField';
 
 export function PageHeader({ title, scope, actions }: { title: string; scope?: string; actions?: ReactNode }) {
   return (
@@ -52,6 +54,18 @@ export function LoadingBlock({ label }: { label: string }) {
 }
 
 export function Table({ headers, children }: { headers: string[]; children: ReactNode }) {
+  const rows = Children.map(children, (row) => {
+    if (!isValidElement<{ children?: ReactNode }>(row) || row.type !== 'tr') return row;
+    return cloneElement(
+      row,
+      {},
+      Children.map(row.props.children, (cell, index) =>
+        isValidElement<{ 'data-label'?: string }>(cell) && cell.type === 'td'
+          ? cloneElement(cell, { 'data-label': headers[index] })
+          : cell,
+      ),
+    );
+  });
   return (
     <div className="table-wrap" tabIndex={0}>
       <table className="data-table w-full border-collapse text-start">
@@ -64,7 +78,7 @@ export function Table({ headers, children }: { headers: string[]; children: Reac
             ))}
           </tr>
         </thead>
-        <tbody className="table-body">{children}</tbody>
+        <tbody className="table-body">{rows}</tbody>
       </table>
     </div>
   );
@@ -92,71 +106,29 @@ export function FormField({ id, label, children }: { id: string; label: string; 
   );
 }
 
-export function DateInput({
-  id,
-  name,
-  value,
-  defaultValue,
-  required,
-  onChange,
+export function DateRangeFilters({
+  fromLabel,
+  toLabel,
+  from,
+  to,
+  onFrom,
+  onTo,
 }: {
-  id?: string;
-  name?: string;
-  value?: string;
-  defaultValue?: string;
-  required?: boolean;
-  onChange?: (event: ChangeEvent<HTMLInputElement>) => void;
+  fromLabel: string;
+  toLabel: string;
+  from: string;
+  to: string;
+  onFrom: (value: string) => void;
+  onTo: (value: string) => void;
 }) {
-  const { locale, t } = useI18n();
-  const jalali = locale === 'fa';
-  const [jalaliText, setJalaliText] = useState(() => gregorianToJalaliInput(value ?? defaultValue ?? ''));
-  const [gregorian, setGregorian] = useState(value ?? defaultValue ?? '');
-  if (!jalali) {
-    return (
-      <input
-        id={id}
-        name={name}
-        type="date"
-        className="field"
-        lang="en-GB"
-        value={value}
-        defaultValue={defaultValue}
-        required={required}
-        onChange={onChange}
-      />
-    );
-  }
-  const shown = value !== undefined ? gregorianToJalaliInput(value) : jalaliText;
   return (
     <>
-      <input type="hidden" name={name} value={value ?? gregorian} />
-      <input
-        id={id}
-        className="field"
-        lang="fa-IR"
-        inputMode="numeric"
-        placeholder={t('jalaliPlaceholder')}
-        value={shown}
-        required={required}
-        onChange={(event) => {
-          const next = event.target.value;
-          setJalaliText(next);
-          const converted = jalaliInputToGregorian(next);
-          if (!converted) return;
-          setGregorian(converted);
-          onChange?.({
-            ...event,
-            target: { ...event.target, value: converted },
-            currentTarget: { ...event.currentTarget, value: converted },
-          } as ChangeEvent<HTMLInputElement>);
-        }}
-        onBlur={() => {
-          const converted = jalaliInputToGregorian(normalizeDigits(jalaliText));
-          if (!converted) return;
-          setJalaliText(gregorianToJalaliInput(converted));
-          setGregorian(converted);
-        }}
-      />
+      <FilterField label={fromLabel}>
+        <DateInput optional value={from} onChange={(event: ChangeEvent<HTMLInputElement>) => onFrom(event.target.value)} />
+      </FilterField>
+      <FilterField label={toLabel}>
+        <DateInput optional value={to} onChange={(event: ChangeEvent<HTMLInputElement>) => onTo(event.target.value)} />
+      </FilterField>
     </>
   );
 }
@@ -172,12 +144,12 @@ export function Pagination({
   total: number;
   onPage: (page: number) => void;
 }) {
-  const { t } = useI18n();
+  const { t, formatNumber } = useI18n();
   if (total === 0) return null;
   const pages = pageCount > 0 ? pageCount : 1;
   return (
     <nav className="pagination" aria-label={t('pagination')}>
-      <p className="measured">{t('pageOf', { page, pages, total })}</p>
+      <p className="measured">{t('pageOf', { page: formatNumber(page), pages: formatNumber(pages), total: formatNumber(total) })}</p>
       <div className="pagination-actions">
         <button className="btn" type="button" disabled={page <= 1} onClick={() => onPage(page - 1)}>
           {t('previous')}

@@ -27,6 +27,7 @@ export function IntegrityPage() {
   const evidence = useQuery({
     queryKey: ['evidence-options'],
     queryFn: () => api<{ items: Array<{ id: string; title: string }> }>('/evidence?pageSize=100'),
+    enabled: access.can('integrity.manage'),
   });
   const capabilities = useQuery({
     queryKey: ['storage-caps'],
@@ -55,7 +56,7 @@ export function IntegrityPage() {
   if (ledger.isLoading) return <LoadingBlock label={t('loadingIntegrity')} />;
   if (ledger.error) return <ErrorText error={ledger.error} />;
   return (
-    <div className="workspace">
+    <div className="workspace register-workspace">
       <PageHeader
         title={t('integrity')}
         scope={t('integrityScope')}
@@ -139,7 +140,7 @@ export function IntegrityPage() {
                 <Table
                   headers={[
                     t('kind'),
-                    locale === 'fa' ? 'منبع' : 'Resource',
+                    locale === 'fa' ? 'مورد' : 'Resource',
                     locale === 'fa' ? 'زمان ثبت' : 'Recorded',
                   ]}
                 >
@@ -155,7 +156,7 @@ export function IntegrityPage() {
             ),
           },
           {
-            title: locale === 'fa' ? 'توقف حذف' : 'Legal holds',
+            title: locale === 'fa' ? 'نگهداری قانونی' : 'Legal holds',
             content: (
               <>
                 <Table headers={[t('holdReason'), t('status')]}>

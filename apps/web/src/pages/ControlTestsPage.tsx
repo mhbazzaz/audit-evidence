@@ -18,7 +18,7 @@ type Rule = {
 };
 
 export function ControlTestsPage() {
-  const { t, locale } = useI18n();
+  const { t, locale, formatPlain } = useI18n();
   const access = useAccess();
   const client = useQueryClient();
   const [page, setPage] = useState(1);
@@ -69,7 +69,7 @@ export function ControlTestsPage() {
   if (rules.isLoading) return <LoadingBlock label={t('loadingControlTests')} />;
   if (rules.error) return <ErrorText error={rules.error} />;
   return (
-    <div className="workspace">
+    <div className="workspace register-workspace">
       <PageHeader
         title={t('controlTests')}
         scope={t('controlTestsScope')}
@@ -113,7 +113,7 @@ export function ControlTestsPage() {
                       ))}
                     </select>
                   </FormField>
-                  <FormField id="frequency" label={fa ? 'تناوب' : 'Frequency'}>
+                  <FormField id="frequency" label={fa ? 'دوره اجرا' : 'Frequency'}>
                     <select id="frequency" name="frequency" className="field" defaultValue="DAILY">
                       <option value="HOURLY">{fa ? 'ساعتی' : 'Hourly'}</option>
                       <option value="DAILY">{fa ? 'روزانه' : 'Daily'}</option>
@@ -157,7 +157,7 @@ export function ControlTestsPage() {
             <tr key={item.id}>
               <td>{item.code}</td>
               <td>{item.title}</td>
-              <td>{item.revision}</td>
+              <td className="tabular">{formatPlain(item.revision)}</td>
               <td>{labels[item.evaluator] ?? item.evaluator}</td>
               <td>
                 <button type="button" onClick={() => run.mutate({ id: item.id, action: 'simulate' })}>

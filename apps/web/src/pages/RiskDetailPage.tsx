@@ -4,7 +4,7 @@ import { FormEvent, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useParams } from 'react-router-dom';
 import { api } from '../lib/api';
-import { ErrorText, FormField, LoadingBlock, PageHeader } from '../components/ui';
+import { DateTimeInput, ErrorText, FormField, LoadingBlock, PageHeader } from '../components/ui';
 import { useI18n } from '../i18n/I18nProvider';
 import { useAccess } from '../lib/useAccess';
 
@@ -32,7 +32,7 @@ type RiskDetail = {
 };
 
 export function RiskDetailPage() {
-  const { status, t, locale, formatDateTime } = useI18n();
+  const { status, t, locale, formatDateTime, formatNumber } = useI18n();
   const access = useAccess();
   const { id } = useParams();
   const client = useQueryClient();
@@ -56,7 +56,7 @@ export function RiskDetailPage() {
   if (query.error) return <ErrorText error={query.error} />;
   const risk = query.data!;
   return (
-    <div className="workspace">
+    <div className="workspace register-workspace">
       <PageHeader
         title={`${risk.code} · ${risk.title}`}
         scope={t('riskDetail')}
@@ -109,7 +109,7 @@ export function RiskDetailPage() {
                     <input id="acceptRationale" className="field" name="rationale" required />
                   </FormField>
                   <FormField id="acceptExpiry" label={t('expiresAt')}>
-                    <input id="acceptExpiry" className="field" name="expiresAt" type="datetime-local" required />
+                    <DateTimeInput id="acceptExpiry" name="expiresAt" required />
                   </FormField>
                   <FormField id="compensating" label={t('treatmentPlan')}>
                     <input id="compensating" className="field" name="compensating" />
@@ -132,8 +132,8 @@ export function RiskDetailPage() {
         {risk.assessments.map((item) => (
           <tr key={item.id}>
             <td>{status(item.kind.toUpperCase())}</td>
-            <td dir="ltr">
-              {item.likelihood}×{item.impact}={item.score}
+            <td className="tabular" dir="ltr">
+              {formatNumber(item.likelihood)}×{formatNumber(item.impact)}={formatNumber(item.score)}
             </td>
             <td>{item.justification}</td>
           </tr>
@@ -152,7 +152,7 @@ export function RiskDetailPage() {
       <Table headers={[t('residual'), t('acceptanceRationale'), t('expiresAt')]}>
         {risk.acceptances.map((item) => (
           <tr key={item.id}>
-            <td>{item.residualScore}</td>
+            <td className="tabular">{formatNumber(item.residualScore)}</td>
             <td>{item.rationale}</td>
             <td>
               {formatDateTime(item.expiresAt)}

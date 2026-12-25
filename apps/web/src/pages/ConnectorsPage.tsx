@@ -21,7 +21,7 @@ type Catalog = { code: string; name: string; batch: string; evidence: string; li
 type Run = { id: string; status: string; pages: number; connector: { name: string }; startedAt: string };
 
 export function ConnectorsPage() {
-  const { status, t, locale, formatDateTime } = useI18n();
+  const { status, t, locale, formatDateTime, formatPlain } = useI18n();
   const access = useAccess();
   const client = useQueryClient();
   const [page, setPage] = useState(1);
@@ -65,7 +65,7 @@ export function ConnectorsPage() {
   if (connectors.isLoading) return <LoadingBlock label={t('loadingConnectors')} />;
   if (connectors.error) return <ErrorText error={connectors.error} />;
   return (
-    <div className="workspace">
+    <div className="workspace register-workspace">
       <PageHeader
         title={t('connectors')}
         scope={t('connectorsScope')}
@@ -183,7 +183,7 @@ export function ConnectorsPage() {
                       <td>
                         <Status value={item.status} />
                       </td>
-                      <td>{item.pages}</td>
+                      <td className="tabular">{formatPlain(item.pages)}</td>
                       <td>{formatDateTime(item.startedAt)}</td>
                     </tr>
                   ))}

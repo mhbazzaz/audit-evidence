@@ -70,7 +70,7 @@ export function CommonControlDetailPage() {
   if (query.error) return <ErrorText error={query.error} />;
   const data = query.data!;
   return (
-    <div className="workspace">
+    <div className="workspace register-workspace">
       <PageHeader title={`${data.code} · ${data.title}`} scope={data.description ?? t('commonControlsScope')} />
       <ErrorText error={error} />
       <Views

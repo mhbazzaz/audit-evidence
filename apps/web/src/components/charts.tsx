@@ -1,3 +1,4 @@
+import { memo, useId, useState } from 'react';
 import { useI18n } from '../i18n/I18nProvider';
 import { chartTone } from '../lib/analytics';
 
@@ -9,6 +10,27 @@ const PALETTE = [
   'var(--chart-5)',
   'var(--chart-6)',
 ];
+
+function share(part: number, whole: number) {
+  if (!whole) return 0;
+  return Math.round((part / whole) * 100);
+}
+
+function ChartReadout({ text }: { text: string }) {
+  return (
+    <p className="chart-readout" aria-live="polite">
+      {text}
+    </p>
+  );
+}
+
+function compactAxisDate(formatted: string) {
+  const parts = formatted.split(/[/\-.]/).filter(Boolean);
+  if (parts.length < 2) return formatted;
+  const year = parts[0].replace(/[۰-۹]/g, (digit) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(digit)));
+  if (parts.length >= 3 && year.length === 4) return `${parts[1]}/${parts[2]}`;
+  return `${parts[0]}/${parts[1]}`;
+}
 
 export function Metric({
   label,
@@ -23,12 +45,25 @@ export function Metric({
   progress?: number | null;
   tone?: 'ok' | 'gold' | 'action' | 'danger';
 }) {
+  const { formatNumber } = useI18n();
+  const shown = typeof value === 'number' ? formatNumber(value) : value;
   return (
-    <div className="metric" data-tone={tone}>
-      <span className="text-[var(--muted)]">{label}</span>
-      <strong className="measured">{value}</strong>
-      {progress != null && <progress aria-label={label} value={progress} max="100" />}
-      {hint ? <span className="text-[13px] text-[var(--muted)]">{hint}</span> : null}
+    <div className="metric" data-tone={tone ?? 'action'}>
+      <span>{label}</span>
+      <strong className="measured">{shown}</strong>
+      {progress != null ? (
+        <div
+          className="meter"
+          role="meter"
+          aria-label={label}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={progress}
+        >
+          <span style={{ width: `${Math.max(0, Math.min(100, progress))}%` }} />
+        </div>
+      ) : null}
+      {hint ? <span className="metric-hint">{hint}</span> : null}
     </div>
   );
 }
@@ -44,8 +79,10 @@ export function HorizontalBars({
   rows: Array<{ label: string; value: number; max?: number }>;
   tone?: string;
 }) {
-  const { t } = useI18n();
+  const { t, formatNumber } = useI18n();
+  const [active, setActive] = useState<string | null>(null);
   const max = Math.max(1, ...rows.map((row) => row.max ?? row.value));
+  const selected = rows.find((row) => row.label === active);
   return (
     <section className="chart-card">
       <h3>{title}</h3>
@@ -53,8 +90,19 @@ export function HorizontalBars({
       <div className="rank-bars">
         {rows.map((row, index) => {
           const denom = row.max ?? max;
+          const valueText = row.max
+            ? t('ofMax', { value: formatNumber(row.value), max: formatNumber(row.max) })
+            : formatNumber(row.value);
           return (
-            <div key={row.label} className="rank-row">
+            <button
+              key={row.label}
+              type="button"
+              className="rank-row chart-mark"
+              aria-pressed={active === row.label}
+              onMouseEnter={() => setActive(row.label)}
+              onFocus={() => setActive(row.label)}
+              onClick={() => setActive(row.label)}
+            >
               <span className="rank-label">{row.label}</span>
               <div className="bar-track" aria-hidden="true">
                 <div
@@ -62,18 +110,27 @@ export function HorizontalBars({
                   style={{
                     width: `${(row.value / Math.max(denom, 1)) * 100}%`,
                     background: tone ?? PALETTE[index % PALETTE.length],
-                    animationDelay: `${index * 80}ms`,
                   }}
                 />
               </div>
-              <span className="measured rank-value">
-                {row.max ? t('ofMax', { value: row.value, max: row.max }) : row.value}
-              </span>
-            </div>
+              <span className="measured rank-value">{valueText}</span>
+            </button>
           );
         })}
         {!rows.length ? <p className="text-[var(--muted)]">{t('noFigures')}</p> : null}
       </div>
+      <ChartReadout
+        text={
+          selected
+            ? t('selectedFigure', {
+                label: selected.label,
+                value: selected.max
+                  ? t('ofMax', { value: formatNumber(selected.value), max: formatNumber(selected.max) })
+                  : formatNumber(selected.value),
+              })
+            : t('chartHint')
+        }
+      />
     </section>
   );
 }
@@ -87,59 +144,64 @@ export function GroupedBars({
   scope: string;
   rows: Array<{ label: string; covered: number; applicable: number }>;
 }) {
-  const { t } = useI18n();
-  const max = Math.max(1, ...rows.map((row) => row.applicable));
+  const { t, formatNumber } = useI18n();
+  const [active, setActive] = useState<string | null>(null);
+  const selected = rows.find((row) => row.label === active);
   return (
     <section className="chart-card">
       <h3>{title}</h3>
       <p className="scope">{scope}</p>
-      <div className="grouped-bars">
-        {rows.map((row, index) => (
-          <div key={row.label} className="grouped-row">
-            <div className="rank-row grouped-head">
-              <span className="rank-label">{row.label}</span>
-              <span className="measured rank-value">
-                {t('coveredApplicable', { covered: row.covered, applicable: row.applicable })}
-              </span>
-            </div>
-            <div className="grouped-pair" aria-hidden="true">
-              <div className="bar-track">
-                <div
-                  className="bar-fill"
-                  style={{
-                    width: `${(row.applicable / max) * 100}%`,
-                    background: 'var(--chart-4)',
-                    animationDelay: `${index * 80}ms`,
-                  }}
-                />
+      <div className="coverage-meters">
+        {rows.map((row) => {
+          const percent = share(row.covered, row.applicable);
+          return (
+            <button
+              key={row.label}
+              type="button"
+              className="coverage-row chart-mark"
+              aria-pressed={active === row.label}
+              onMouseEnter={() => setActive(row.label)}
+              onFocus={() => setActive(row.label)}
+              onClick={() => setActive(row.label)}
+            >
+              <div className="coverage-head">
+                <span className="rank-label">{row.label}</span>
+                <span className="measured rank-value">
+                  {t('coveredApplicable', {
+                    covered: formatNumber(row.covered),
+                    applicable: formatNumber(row.applicable),
+                  })}
+                </span>
               </div>
-              <div className="bar-track">
-                <div
-                  className="bar-fill"
-                  style={{
-                    width: `${(row.covered / max) * 100}%`,
-                    background: 'var(--ok)',
-                    animationDelay: `${index * 80 + 40}ms`,
-                  }}
-                />
+              <div
+                className="meter coverage-meter"
+                role="meter"
+                aria-label={row.label}
+                aria-valuemin={0}
+                aria-valuemax={row.applicable || 1}
+                aria-valuenow={row.covered}
+              >
+                <span style={{ width: `${percent}%` }} />
               </div>
-            </div>
-          </div>
-        ))}
+              <span className="coverage-share measured">{formatNumber(percent)}%</span>
+            </button>
+          );
+        })}
         {!rows.length ? <p className="text-[var(--muted)]">{t('noFigures')}</p> : null}
       </div>
-      {rows.length ? (
-        <div className="legend">
-          <span>
-            <i style={{ background: 'var(--chart-4)' }} />
-            {t('applicable')}
-          </span>
-          <span>
-            <i style={{ background: 'var(--ok)' }} />
-            {t('covered')}
-          </span>
-        </div>
-      ) : null}
+      <ChartReadout
+        text={
+          selected
+            ? t('selectedFigure', {
+                label: selected.label,
+                value: t('coveredApplicable', {
+                  covered: formatNumber(selected.covered),
+                  applicable: formatNumber(selected.applicable),
+                }),
+              })
+            : t('chartHint')
+        }
+      />
     </section>
   );
 }
@@ -155,19 +217,25 @@ export function ColumnChart({
   rows: Array<{ key: string; count: number; label?: string }>;
   tone?: string;
 }) {
-  const { t, status } = useI18n();
+  const { t, status, formatNumber } = useI18n();
+  const [active, setActive] = useState<string | null>(null);
   const max = Math.max(1, ...rows.map((row) => row.count));
+  const selected = rows.find((row) => row.key === active);
   return (
     <section className="chart-card">
       <h3>{title}</h3>
       <p className="scope">{scope}</p>
-      <div
-        className="rank-bars"
-        role="img"
-        aria-label={rows.map((row) => `${row.label ?? status(row.key)} ${row.count}`).join(', ')}
-      >
+      <div className="rank-bars">
         {rows.map((row, index) => (
-          <div key={row.key} className="rank-row">
+          <button
+            key={row.key}
+            type="button"
+            className="rank-row chart-mark"
+            aria-pressed={active === row.key}
+            onMouseEnter={() => setActive(row.key)}
+            onFocus={() => setActive(row.key)}
+            onClick={() => setActive(row.key)}
+          >
             <span className="rank-label">{row.label ?? status(row.key)}</span>
             <div className="bar-track" aria-hidden="true">
               <div
@@ -175,15 +243,26 @@ export function ColumnChart({
                 style={{
                   width: `${(row.count / max) * 100}%`,
                   background: tone ?? chartTone(row.key, index),
-                  animationDelay: `${index * 70}ms`,
                 }}
               />
             </div>
-            <span className="measured rank-value">{row.count}</span>
-          </div>
+            <span className="measured rank-value">{formatNumber(row.count)}</span>
+          </button>
         ))}
       </div>
       {!rows.length ? <p className="text-[var(--muted)]">{t('noRecords')}</p> : null}
+      {rows.length ? (
+        <ChartReadout
+          text={
+            selected
+              ? t('selectedFigure', {
+                  label: selected.label ?? status(selected.key),
+                  value: formatNumber(selected.count),
+                })
+              : t('chartHint')
+          }
+        />
+      ) : null}
     </section>
   );
 }
@@ -197,38 +276,56 @@ export function LollipopChart({
   scope: string;
   rows: Array<{ key: string; count: number }>;
 }) {
-  const { t, status } = useI18n();
+  const { t, status, formatNumber } = useI18n();
+  const [active, setActive] = useState<string | null>(null);
   const max = Math.max(1, ...rows.map((row) => row.count));
+  const selected = rows.find((row) => row.key === active);
   return (
     <section className="chart-card">
       <h3>{title}</h3>
       <p className="scope">{scope}</p>
       <div className="lollipop-chart">
-        {rows.map((row, index) => (
-          <div key={row.key} className="lollipop-row">
-            <span>{status(row.key)}</span>
-            <div className="lollipop-track" aria-hidden="true">
-              <span
-                className="lollipop-stem"
-                style={{
-                  width: `${(row.count / max) * 100}%`,
-                  background: chartTone(row.key, index),
-                  animationDelay: `${index * 70}ms`,
-                }}
-              />
-              <span
-                className="lollipop-dot"
-                style={{
-                  insetInlineStart: `clamp(0px, calc(${(row.count / max) * 100}% - 7px), 100% - 14px)`,
-                  background: chartTone(row.key, index),
-                }}
-              />
-            </div>
-            <span className="measured">{row.count}</span>
-          </div>
-        ))}
-        {!rows.length ? <p className="text-[var(--muted)]">{t('noRecords')}</p> : null}
+        {rows.map((row, index) => {
+          const width = `${(row.count / max) * 100}%`;
+          return (
+            <button
+              key={row.key}
+              type="button"
+              className="lollipop-row chart-mark"
+              aria-pressed={active === row.key}
+              onMouseEnter={() => setActive(row.key)}
+              onFocus={() => setActive(row.key)}
+              onClick={() => setActive(row.key)}
+            >
+              <span className="rank-label">{status(row.key)}</span>
+              <div className="lollipop-track" aria-hidden="true">
+                <span
+                  className="lollipop-stem"
+                  style={{ width, background: chartTone(row.key, index) }}
+                />
+                <i
+                  className="lollipop-dot"
+                  style={{
+                    insetInlineStart: `calc(${(row.count / max) * 100}% - 7px)`,
+                    background: chartTone(row.key, index),
+                  }}
+                />
+              </div>
+              <span className="measured rank-value">{formatNumber(row.count)}</span>
+            </button>
+          );
+        })}
+        {!rows.length ? <p className="text-[var(--muted)]">{t('noFigures')}</p> : null}
       </div>
+      {rows.length ? (
+        <ChartReadout
+          text={
+            selected
+              ? t('selectedFigure', { label: status(selected.key), value: formatNumber(selected.count) })
+              : t('chartHint')
+          }
+        />
+      ) : null}
     </section>
   );
 }
@@ -242,42 +339,76 @@ export function StackedStatus({
   scope: string;
   rows: Array<{ key: string; count: number }>;
 }) {
-  const { t, status } = useI18n();
-  const total = rows.reduce((sum, row) => sum + row.count, 0) || 1;
+  const { t, status, formatNumber } = useI18n();
+  const [active, setActive] = useState<string | null>(null);
+  const total = rows.reduce((sum, row) => sum + row.count, 0);
+  const selected = rows.find((row) => row.key === active);
   return (
     <section className="chart-card">
       <h3>{title}</h3>
       <p className="scope">{scope}</p>
-      <div
-        className="stack"
-        role="img"
-        aria-label={rows.map((row) => `${status(row.key)} ${row.count}`).join(', ')}
-      >
-        {rows.map((row, index) => (
-          <span
-            key={row.key}
-            style={{
-              width: `${(row.count / total) * 100}%`,
-              background: chartTone(row.key, index),
-              animationDelay: `${index * 70}ms`,
-            }}
+      {total ? (
+        <>
+          <div className="stack" role="group" aria-label={title}>
+            {rows.map((row, index) => (
+              <button
+                key={row.key}
+                type="button"
+                className="stack-segment"
+                aria-pressed={active === row.key}
+                aria-label={`${status(row.key)} ${formatNumber(row.count)}`}
+                onMouseEnter={() => setActive(row.key)}
+                onFocus={() => setActive(row.key)}
+                onClick={() => setActive(row.key)}
+                style={{
+                  width: `${(row.count / total) * 100}%`,
+                  background: chartTone(row.key, index),
+                }}
+              />
+            ))}
+          </div>
+          <ul className="status-breakdown">
+            {rows.map((row, index) => (
+              <li key={row.key}>
+                <button
+                  type="button"
+                  className="chart-mark status-pick"
+                  aria-pressed={active === row.key}
+                  onMouseEnter={() => setActive(row.key)}
+                  onFocus={() => setActive(row.key)}
+                  onClick={() => setActive(row.key)}
+                >
+                  <i style={{ background: chartTone(row.key, index) }} />
+                  <span>{status(row.key)}</span>
+                  <b className="measured">
+                    {t('shareCount', { count: formatNumber(row.count), share: formatNumber(share(row.count, total)) })}
+                  </b>
+                </button>
+              </li>
+            ))}
+          </ul>
+          <ChartReadout
+            text={
+              selected
+                ? t('selectedFigure', {
+                    label: status(selected.key),
+                    value: t('shareCount', {
+                      count: formatNumber(selected.count),
+                      share: formatNumber(share(selected.count, total)),
+                    }),
+                  })
+                : t('chartHint')
+            }
           />
-        ))}
-      </div>
-      <div className="legend">
-        {rows.map((row, index) => (
-          <span key={row.key}>
-            <i style={{ background: chartTone(row.key, index) }} />
-            {status(row.key)} {row.count}
-          </span>
-        ))}
-        {!rows.length ? <span>{t('noRecords')}</span> : null}
-      </div>
+        </>
+      ) : (
+        <p className="text-[var(--muted)]">{t('noRecords')}</p>
+      )}
     </section>
   );
 }
 
-export function ActivityLine({
+export const ActivityPulse = memo(function ActivityPulse({
   title,
   scope,
   points,
@@ -286,139 +417,247 @@ export function ActivityLine({
   scope: string;
   points: Array<{ date: string; count: number }>;
 }) {
-  const { t, formatDate } = useI18n();
+  const { t, formatDate, formatNumber, locale } = useI18n();
+  const [active, setActive] = useState<number | null>(null);
+  const fillId = useId().replace(/:/g, '');
   const max = Math.max(1, ...points.map((point) => point.count));
-  const width = 360;
-  const height = 168;
-  const padLeft = 28;
-  const padRight = 8;
-  const padTop = 12;
-  const padBottom = 22;
-  const plotW = width - padLeft - padRight;
-  const plotH = height - padTop - padBottom;
-  const coords = points.map((point, index) => {
-    const x = padLeft + (points.length === 1 ? plotW / 2 : (index / (points.length - 1)) * plotW);
-    const y = padTop + plotH - (point.count / max) * plotH;
-    return { x, y, ...point };
-  });
-  const line = coords.map((point) => `${point.x},${point.y}`).join(' L ');
-  const area = `M ${padLeft},${padTop + plotH} L ${coords.map((point) => `${point.x},${point.y}`).join(' L ')} L ${padLeft + plotW},${padTop + plotH} Z`;
-  const peak = coords.reduce(
+  const total = points.reduce((sum, point) => sum + point.count, 0);
+  const peak = points.reduce(
     (best, point) => (point.count >= best.count ? point : best),
-    coords[0] ?? { x: 0, y: 0, date: '', count: 0 },
+    points[0] ?? { date: '', count: 0 },
   );
-  const ticks = max === 1 ? [0, 1] : [0, Math.round(max / 2), max];
+  const width = 720;
+  const height = 228;
+  const pad = { top: 18, right: 16, bottom: 38, left: locale === 'fa' ? 50 : 40 };
+  const innerW = width - pad.left - pad.right;
+  const innerH = height - pad.top - pad.bottom;
+  const step = points.length > 1 ? innerW / (points.length - 1) : innerW;
+  const xAt = (index: number) => pad.left + (points.length > 1 ? step * index : innerW / 2);
+  const yAt = (count: number) => pad.top + innerH - (count / max) * innerH;
+  const baseline = pad.top + innerH;
+  const line = points.map((point, index) => `${index ? 'L' : 'M'} ${xAt(index)} ${yAt(point.count)}`).join(' ');
+  const area = points.length
+    ? `${line} L ${xAt(points.length - 1)} ${baseline} L ${xAt(0)} ${baseline} Z`
+    : '';
+  const ticks = [0, Math.round(max / 2), max];
+  const selected = active != null ? points[active] : null;
+
   return (
-    <section className="chart-card">
-      <h3>{title}</h3>
-      <p className="scope">{scope}</p>
-      <svg
-        className="line-chart"
-        viewBox={`0 0 ${width} ${height}`}
-        role="img"
-        aria-label={`${title}. ${t('peak', { value: peak.count })}`}
-      >
-        {ticks.map((tick) => {
-          const y = padTop + plotH - (tick / max) * plotH;
-          return (
-            <g key={tick}>
-              <line
-                className="grid"
-                x1={padLeft}
-                x2={padLeft + plotW}
-                y1={y}
-                y2={y}
-                stroke="var(--rule)"
-                strokeWidth="1"
-              />
-              <text className="axis-label" x={padLeft - 6} y={y + 3} textAnchor="end">
-                {tick}
-              </text>
-            </g>
-          );
-        })}
-        <polyline
-          fill="none"
-          stroke="var(--rule)"
-          strokeWidth="1"
-          points={`${padLeft},${padTop + plotH} ${padLeft + plotW},${padTop + plotH}`}
-        />
-        <path className="area" d={area} fill="color-mix(in srgb, var(--cool) 18%, transparent)" />
-        <path className="draw" d={`M ${line}`} fill="none" stroke="var(--cool)" strokeWidth="2.5" />
-        {coords.map((point, index) => (
-          <circle
-            key={point.date}
-            className="dot"
-            cx={point.x}
-            cy={point.y}
-            r={point.count === max ? 4.5 : 3.5}
-            fill="var(--surface)"
-            stroke="var(--cool)"
-            strokeWidth="2"
-            style={{ animationDelay: `${240 + index * 35}ms` }}
-          />
-        ))}
-        {peak.date ? (
-          <text className="peak-label" x={Math.min(peak.x + 8, width - 36)} y={Math.max(peak.y - 8, 12)}>
-            {peak.count}
-          </text>
+    <section className="chart-card chart-card-wide activity-pulse">
+      <div className="activity-pulse-head">
+        <div>
+          <h3>{title}</h3>
+          <p className="scope">{scope}</p>
+        </div>
+        {points.length ? (
+          <dl className="activity-pulse-stats">
+            <div>
+              <dt>{t('activityEvents')}</dt>
+              <dd className="measured">{formatNumber(total)}</dd>
+            </div>
+            {peak.date ? (
+              <div>
+                <dt>{t('peakDay', { value: formatNumber(peak.count), date: formatDate(peak.date) })}</dt>
+                <dd className="measured">{formatNumber(peak.count)}</dd>
+              </div>
+            ) : null}
+          </dl>
         ) : null}
-      </svg>
-      <div className="mt-2 flex justify-between text-[12px] text-[var(--muted)]">
-        <span>{points[0] ? formatDate(points[0].date) : ''}</span>
-        <span className="measured">{t('peak', { value: peak.count })}</span>
-        <span>{points.at(-1) ? formatDate(points.at(-1)!.date) : ''}</span>
       </div>
+      {points.length ? (
+        <div className="activity-pulse-plot" dir="ltr">
+          <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label={title}>
+            <defs>
+              <linearGradient id={fillId} x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="var(--teal)" stopOpacity="0.28" />
+                <stop offset="100%" stopColor="var(--teal)" stopOpacity="0.02" />
+              </linearGradient>
+            </defs>
+            {ticks.map((tick) => {
+              const y = yAt(tick);
+              return (
+                <g key={tick}>
+                  <line className="activity-pulse-grid" x1={pad.left} x2={width - pad.right} y1={y} y2={y} />
+                  <text className="activity-pulse-axis" x={pad.left - 8} y={y + 4} textAnchor="end">
+                    {formatNumber(tick)}
+                  </text>
+                </g>
+              );
+            })}
+            <path className="activity-pulse-area" d={area} fill={`url(#${fillId})`} />
+            <path className="activity-pulse-line" d={line} />
+            {points.map((point, index) => {
+              const x = xAt(index);
+              const y = yAt(point.count);
+              const peakDay = point.count === peak.count && peak.count > 0;
+              const hitW = points.length > 1 ? step : innerW;
+              const hitX = points.length > 1 ? x - step / 2 : pad.left;
+              return (
+                <g key={point.date}>
+                  {active === index ? (
+                    <line
+                      className="activity-pulse-guide"
+                      x1={x}
+                      x2={x}
+                      y1={pad.top}
+                      y2={baseline}
+                    />
+                  ) : null}
+                  <circle
+                    className="activity-pulse-dot"
+                    data-peak={peakDay ? 'true' : undefined}
+                    data-active={active === index ? 'true' : undefined}
+                    cx={x}
+                    cy={y}
+                    r={active === index || peakDay ? 5 : 3.5}
+                  />
+                  {index === 0 || index === points.length - 1 || index % 2 === 0 ? (
+                    <text className="activity-pulse-axis" x={x} y={height - 12} textAnchor="middle">
+                      {compactAxisDate(formatDate(point.date))}
+                    </text>
+                  ) : null}
+                  <rect
+                    className="activity-pulse-hit"
+                    x={hitX}
+                    y={pad.top}
+                    width={hitW}
+                    height={innerH}
+                    tabIndex={0}
+                    role="button"
+                    aria-pressed={active === index}
+                    aria-label={`${formatDate(point.date)} ${formatNumber(point.count)}`}
+                    onMouseEnter={() => setActive(index)}
+                    onFocus={() => setActive(index)}
+                    onClick={() => setActive(index)}
+                  />
+                </g>
+              );
+            })}
+          </svg>
+        </div>
+      ) : (
+        <p className="text-[var(--muted)]">{t('noFigures')}</p>
+      )}
+      <ChartReadout
+        text={
+          selected
+            ? t('selectedFigure', {
+                label: formatDate(selected.date),
+                value: formatNumber(selected.count),
+              })
+            : t('chartHint')
+        }
+      />
     </section>
   );
+});
+
+export function ActivityDays(props: {
+  title: string;
+  scope: string;
+  points: Array<{ date: string; count: number }>;
+}) {
+  return <ActivityPulse {...props} />;
+}
+
+export function ActivityLine(props: {
+  title: string;
+  scope: string;
+  points: Array<{ date: string; count: number }>;
+}) {
+  return <ActivityPulse {...props} />;
 }
 
 export function EvidenceRing({ rows }: { rows: Array<{ key: string; count: number }> }) {
-  const { status, t } = useI18n();
+  const { t, status, formatNumber } = useI18n();
+  const [active, setActive] = useState<string | null>(null);
   const total = rows.reduce((sum, row) => sum + row.count, 0);
-  const segments = rows.map((row, i) => ({
-    ...row,
-    start: rows.slice(0, i).reduce((sum, item) => sum + item.count, 0),
-    color: chartTone(row.key, i),
-  }));
+  const selected = rows.find((row) => row.key === active);
+  const radius = 42;
+  const circumference = 2 * Math.PI * radius;
+  const segments = rows.reduce<Array<{ key: string; count: number; index: number; length: number; start: number }>>(
+    (list, row, index) => {
+      const length = (row.count / total) * circumference;
+      const start = list.at(-1) ? list.at(-1)!.start + list.at(-1)!.length : 0;
+      return [...list, { key: row.key, count: row.count, index, length, start }];
+    },
+    [],
+  );
   return (
     <section className="chart-card">
       <h3>{t('evidenceByStatus')}</h3>
       <p className="scope">{t('currentEvidence')}</p>
       {total ? (
-        <div className="breakdown">
-          <div className="evidence-ring">
-            <svg viewBox="0 0 100 100" aria-hidden="true">
-              {segments.map((row) => (
+        <>
+          <div className="ring-figure">
+            <svg className="ring-chart" viewBox="0 0 120 120" role="img" aria-label={t('evidenceByStatus')}>
+              <circle cx="60" cy="60" r={radius} fill="none" stroke="var(--panel)" strokeWidth="14" />
+              {segments.map((segment) => (
                 <circle
-                  key={row.key}
-                  cx="50"
-                  cy="50"
-                  r="42"
-                  strokeWidth="12"
+                  key={segment.key}
+                  className="ring-segment"
+                  cx="60"
+                  cy="60"
+                  r={radius}
                   fill="none"
-                  stroke={row.color}
-                  pathLength={total}
-                  strokeDasharray={`${row.count} ${total}`}
-                  strokeDashoffset={-row.start}
-                  transform="rotate(-90 50 50)"
+                  stroke={chartTone(segment.key, segment.index)}
+                  strokeWidth={active === segment.key ? 16 : 14}
+                  strokeDasharray={`${segment.length} ${circumference - segment.length}`}
+                  strokeDashoffset={-segment.start}
+                  transform="rotate(-90 60 60)"
+                  tabIndex={0}
+                  role="button"
+                  aria-pressed={active === segment.key}
+                  aria-label={`${status(segment.key)} ${formatNumber(segment.count)}`}
+                  onMouseEnter={() => setActive(segment.key)}
+                  onFocus={() => setActive(segment.key)}
+                  onClick={() => setActive(segment.key)}
                 />
               ))}
+              <text className="ring-total" x="60" y="58" textAnchor="middle">
+                {formatNumber(total)}
+              </text>
+              <text className="ring-caption" x="60" y="74" textAnchor="middle">
+                {t('evidence')}
+              </text>
             </svg>
-            <strong>{total}</strong>
+            <ul className="status-breakdown">
+              {rows.map((row, index) => (
+                <li key={row.key}>
+                  <button
+                    type="button"
+                    className="chart-mark status-pick"
+                    aria-pressed={active === row.key}
+                    onMouseEnter={() => setActive(row.key)}
+                    onFocus={() => setActive(row.key)}
+                    onClick={() => setActive(row.key)}
+                  >
+                    <i style={{ background: chartTone(row.key, index) }} />
+                    <span>{status(row.key)}</span>
+                    <b className="measured">
+                      {t('shareCount', { count: formatNumber(row.count), share: formatNumber(share(row.count, total)) })}
+                    </b>
+                  </button>
+                </li>
+              ))}
+            </ul>
           </div>
-          <ul>
-            {segments.map((row) => (
-              <li key={row.key}>
-                <i style={{ background: row.color }} />
-                {status(row.key)}
-                <b>{row.count}</b>
-              </li>
-            ))}
-          </ul>
-        </div>
+          <ChartReadout
+            text={
+              selected
+                ? t('selectedFigure', {
+                    label: status(selected.key),
+                    value: t('shareCount', {
+                      count: formatNumber(selected.count),
+                      share: formatNumber(share(selected.count, total)),
+                    }),
+                  })
+                : t('chartHint')
+            }
+          />
+        </>
       ) : (
-        <p>{t('noFigures')}</p>
+        <p className="text-[var(--muted)]">{t('noRecords')}</p>
       )}
     </section>
   );

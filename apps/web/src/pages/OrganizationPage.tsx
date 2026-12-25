@@ -16,7 +16,7 @@ type Classification = { id: string; code: string; name: string; rank: number };
 type Asset = { id: string; code: string; name: string; unit: { name: string } | null };
 
 export function OrganizationPage() {
-  const { t } = useI18n();
+  const { t, formatNumber, formatPlain } = useI18n();
   const client = useQueryClient();
   const [error, setError] = useState<unknown>(null);
   const units = useQuery({ queryKey: ['org-units'], queryFn: () => api<Unit[]>('/organization/units') });
@@ -75,7 +75,7 @@ export function OrganizationPage() {
   }
 
   return (
-    <div className="workspace">
+    <div className="workspace register-workspace">
       <PageHeader title={t('organization')} scope={t('organizationScope')} />
       <ErrorText error={error || units.error || classifications.error || assets.error} />
       <Views
@@ -90,7 +90,7 @@ export function OrganizationPage() {
                       <tr key={unit.id} className="border-b border-[var(--rule)]">
                         <td>{unit.code}</td>
                         <td>{unit.name}</td>
-                        <td>{unit._count.members}</td>
+                        <td className="tabular">{formatNumber(unit._count.members)}</td>
                         <td>{units.data.find((item) => item.id === unit.parentId)?.name ?? '—'}</td>
                       </tr>
                     ))}
@@ -153,7 +153,7 @@ export function OrganizationPage() {
                       <tr key={item.id} className="border-b border-[var(--rule)]">
                         <td>{item.code}</td>
                         <td>{item.name}</td>
-                        <td>{item.rank}</td>
+                        <td className="tabular">{formatPlain(item.rank)}</td>
                       </tr>
                     ))}
                   </Table>

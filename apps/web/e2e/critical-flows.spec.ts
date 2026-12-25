@@ -45,7 +45,7 @@ test('login and critical audit evidence flows', async ({ page }) => {
   await page.getByRole('link', { name: `Playwright policy note ${stamp}` }).click();
   await expect(page.getByText('Ready').first()).toBeVisible({ timeout: 60_000 });
 
-  await page.getByRole('link', { name: 'Evidence' }).click();
+  await page.getByRole('link', { name: 'Evidence', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Evidence', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Create evidence', exact: true }).click();
   await page.getByRole('dialog').getByLabel('Title').fill(`Playwright evidence pack ${stamp}`);
@@ -67,7 +67,7 @@ test('login and critical audit evidence flows', async ({ page }) => {
   });
   await page.getByRole('button', { name: 'Save version' }).click();
   await expect(page.getByText('Version 2').first()).toBeVisible({ timeout: 60_000 });
-  await page.getByRole('link', { name: 'Evidence' }).click();
+  await page.getByRole('link', { name: 'Evidence', exact: true }).click();
   await page.getByLabel('Filter evidence').fill(`Playwright evidence pack ${stamp}`);
   await page.getByRole('link', { name: `Playwright evidence pack ${stamp}` }).click();
   await expect(page.getByText('Reviewed version 1')).toBeVisible();
@@ -75,7 +75,7 @@ test('login and critical audit evidence flows', async ({ page }) => {
   await expect(page.getByText('You cannot approve a submission you own or submitted.')).toBeVisible();
   await page.getByRole('button', { name: 'Sign out' }).click();
   await signIn(page, 'reviewer', 'Reviewer123!');
-  await page.getByRole('link', { name: 'Evidence' }).click();
+  await page.getByRole('link', { name: 'Evidence', exact: true }).click();
   await page.getByLabel('Filter evidence').fill(`Playwright evidence pack ${stamp}`);
   await page.getByRole('link', { name: `Playwright evidence pack ${stamp}` }).click();
   await page.getByRole('button', { name: 'Approve evidence' }).click();
@@ -89,8 +89,8 @@ test('login and critical audit evidence flows', async ({ page }) => {
   await page.getByRole('button', { name: 'Create audit', exact: true }).click();
   await page.getByLabel('Name').fill(`Playwright fieldwork audit ${stamp}`);
   await page.getByLabel('Scope').fill('Evidence collection for internet banking');
-  await page.getByLabel('Start').fill('2026-12-01');
-  await page.getByLabel('End').fill('2027-01-31');
+  await page.getByRole('textbox', { name: 'Start', exact: true }).fill('2026-12-01');
+  await page.getByRole('textbox', { name: 'End', exact: true }).fill('2027-01-31');
   await page.getByRole('button', { name: 'Save audit' }).click();
   await expect(page.getByRole('dialog')).toBeHidden();
   await page.getByLabel('Filter audits', { exact: true }).fill(`Playwright fieldwork audit ${stamp}`);
@@ -98,17 +98,17 @@ test('login and critical audit evidence flows', async ({ page }) => {
   await page.getByRole('link', { name: `Playwright fieldwork audit ${stamp}` }).click();
   const requestForm = page.locator('form').filter({ has: page.getByRole('button', { name: 'Save request' }) });
   await requestForm.locator('textarea[name="evidenceNeeded"]').fill('Latest recovery test report');
-  await requestForm.locator('input[name="dueDate"]').fill('2027-01-15');
+  await requestForm.getByRole('textbox', { name: 'Due date', exact: true }).fill('2027-01-15');
   await page.getByRole('button', { name: 'Save request' }).click();
   await expect(page.getByText('Latest recovery test report')).toBeVisible();
   const findingForm = page.locator('form').filter({ has: page.getByRole('button', { name: 'Save finding' }) });
   await findingForm.locator('textarea[name="description"]').fill(`Recovery test report is missing ${stamp}`);
   await findingForm.locator('textarea[name="recommendation"]').fill('Attach the signed recovery report');
-  await findingForm.locator('input[name="dueDate"]').fill('2027-01-20');
+  await findingForm.getByRole('textbox', { name: 'Due date', exact: true }).fill('2027-01-20');
   await page.getByRole('button', { name: 'Save finding' }).click();
   await page.getByRole('link', { name: `Recovery test report is missing ${stamp}` }).click();
   await page.getByLabel('Action').fill('Collect the signed recovery report');
-  await page.getByLabel('Due date').fill('2027-01-18');
+  await page.getByRole('textbox', { name: 'Due date', exact: true }).fill('2027-01-18');
   await page.getByRole('button', { name: 'Save remediation' }).click();
   await expect(page.getByText('Collect the signed recovery report')).toBeVisible();
 

@@ -1162,6 +1162,12 @@ export class ApiController {
     return this.designer.list(user.organizationId);
   }
 
+  @Get('workflow-assignees')
+  @RequirePermissions('audit.read')
+  workflowAssignees(@CurrentUser() user: AuthUser) {
+    return this.designer.assignees(user.organizationId);
+  }
+
   @Post('workflow-definitions')
   @RequirePermissions('workflow.manage')
   createWorkflow(@CurrentUser() user: AuthUser, @Body() body: { code: string; name: string; engine?: string; graph: WorkflowGraph }) {

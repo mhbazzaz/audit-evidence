@@ -6,7 +6,7 @@ import { api } from '../lib/api';
 import { useDateFilters } from '../lib/filters';
 import { LIST_PAGE_SIZE, listPath, type Paged } from '../lib/list';
 import {
-  DateInput,
+  DateRangeFilters,
   Empty,
   ErrorText,
   FilterBar,
@@ -22,7 +22,7 @@ import { useI18n } from '../i18n/I18nProvider';
 import { useAccess } from '../lib/useAccess';
 
 export function DocumentsPage() {
-  const { t } = useI18n();
+  const { t, formatNumber, formatPlain } = useI18n();
   const access = useAccess();
   const canManage = access.can('document.manage');
   const client = useQueryClient();
@@ -62,7 +62,7 @@ export function DocumentsPage() {
   }
 
   return (
-    <div>
+    <div className="register-workspace">
       <PageHeader
         title={t('documents')}
         scope={t('documentsScope')}
@@ -100,24 +100,20 @@ export function DocumentsPage() {
             aria-label={t('filterDocuments')}
           />
         </FilterField>
-        <FilterField label={t('updatedFrom')}>
-          <DateInput
-            value={dates.from}
-            onChange={(event) => {
-              dates.setFrom(event.target.value);
-              setPage(1);
-            }}
-          />
-        </FilterField>
-        <FilterField label={t('updatedTo')}>
-          <DateInput
-            value={dates.to}
-            onChange={(event) => {
-              dates.setTo(event.target.value);
-              setPage(1);
-            }}
-          />
-        </FilterField>
+        <DateRangeFilters
+          fromLabel={t('updatedFrom')}
+          toLabel={t('updatedTo')}
+          from={dates.from}
+          to={dates.to}
+          onFrom={(value) => {
+            dates.setFrom(value);
+            setPage(1);
+          }}
+          onTo={(value) => {
+            dates.setTo(value);
+            setPage(1);
+          }}
+        />
         <button
           className="btn"
           type="button"
@@ -130,6 +126,14 @@ export function DocumentsPage() {
           {t('clearFilters')}
         </button>
       </FilterBar>
+      {query.data ? (
+        <div className="register-strip">
+          <div>
+            <span>{t('recordsOnFile')}</span>
+            <strong>{formatNumber(query.data.total)}</strong>
+          </div>
+        </div>
+      ) : null}
       {query.isLoading ? <LoadingBlock label={t('loadingDocuments')} /> : null}
       <ErrorText error={query.error} />
       {query.data?.items.length === 0 ? (
@@ -143,7 +147,7 @@ export function DocumentsPage() {
                 <td>
                   <Link to={`/documents/${item.id}`}>{item.title}</Link>
                 </td>
-                <td className="tabular">{item.currentVersion}</td>
+                <td className="tabular">{formatPlain(item.currentVersion)}</td>
                 <td>
                   <Status value={item.status} />
                 </td>

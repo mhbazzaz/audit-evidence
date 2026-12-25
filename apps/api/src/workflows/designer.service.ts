@@ -16,6 +16,14 @@ export class DesignerService {
     });
   }
 
+  assignees(organizationId: string) {
+    return this.prisma.role.findMany({
+      where: { organizationId },
+      select: { name: true },
+      orderBy: { name: 'asc' },
+    });
+  }
+
   async create(user: AuthUser, body: { code: string; name: string; engine?: string; graph: WorkflowGraph }) {
     if (!body.code?.trim() || !body.name?.trim()) throw new BadRequestException('Workflow code and name are required');
     const definition = await this.prisma.workflowDefinition.create({
@@ -57,7 +65,11 @@ export class DesignerService {
     const revision = definition.revisions.find((item) => item.id === revisionId);
     if (!revision) throw new NotFoundException('Workflow revision not found');
     const graph = revision.graph as unknown as WorkflowGraph;
-    return { engine: definition.engine, remote: definition.engine === 'camunda' ? 'not-started' : 'local-only', path: workflowPlan(graph, new Set(graph.steps.map(step => step.id))).path, validation: this.validate(graph) };
+    const path = workflowPlan(graph, new Set(graph.steps.map((step) => step.id))).path.map((id) => {
+      const step = graph.steps.find((item) => item.id === id);
+      return step?.assignee || step?.type || id;
+    });
+    return { engine: definition.engine, remote: definition.engine === 'camunda' ? 'not-started' : 'local-only', path, validation: this.validate(graph) };
   }
 
   async start(user: AuthUser, definitionId: string, businessKey: string) {
@@ -140,7 +152,7 @@ export class DesignerService {
       const done = new Set(instance.tasks.filter(row => row.status === 'DONE').map(row => row.stepId));
       const step = workflowPlan(graph, done).ready.find(row => row.id === stepId);
       if (!step) throw new ConflictException('Prerequisites incomplete');
-      if (step.assignee !== user.id && !user.roles.some(role => role.toLowerCase() === step.assignee?.toLowerCase())) {
+      if (!this.canComplete(user, step.assignee)) {
         throw new ForbiddenException('Task assigned to another reviewer');
       }
       await tx.designedWorkflowTask.update({
@@ -166,6 +178,17 @@ export class DesignerService {
     });
     if (!instance) throw new NotFoundException('Workflow instance not found');
     return instance;
+  }
+
+  private canComplete(user: AuthUser, assignee?: string) {
+    if (user.permissions.includes('workflow.manage')) return true;
+    if (!assignee) return false;
+    const needle = assignee.trim().toLowerCase();
+    if (user.id === assignee) return true;
+    if (user.email.toLowerCase() === needle) return true;
+    if (user.email.split('@')[0]?.toLowerCase() === needle) return true;
+    if (user.displayName.toLowerCase() === needle) return true;
+    return user.roles.some((role) => role.toLowerCase() === needle);
   }
 
   private async requireDefinition(organizationId: string, id: string) {

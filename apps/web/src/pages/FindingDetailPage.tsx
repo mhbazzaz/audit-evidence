@@ -27,7 +27,6 @@ export function FindingDetailPage() {
         remediations: Array<{ id: string; action: string; status: string }>;
       }>(`/findings/${id}`),
   });
-  const me = useQuery({ queryKey: ['me'], queryFn: () => api<{ id: string }>('/auth/me') });
   const evidence = useQuery({
     queryKey: ['evidence'],
     queryFn: () => api<{ items: Array<{ id: string; title: string }> }>('/evidence?pageSize=100'),
@@ -56,7 +55,7 @@ export function FindingDetailPage() {
     try {
       await create.mutateAsync({
         action: String(data.get('action')),
-        ownerId: me.data!.id,
+        ownerId: access.me.data!.id,
         dueDate: String(data.get('dueDate')),
       });
       setError(null);
@@ -69,7 +68,7 @@ export function FindingDetailPage() {
   if (query.error) return <ErrorText error={query.error} />;
   const finding = query.data!;
   return (
-    <div>
+    <div className="register-workspace">
       <PageHeader title={t('finding')} scope={status(finding.severity)} />
       <Status value={finding.status} />
       <p className="mt-3">{finding.description}</p>

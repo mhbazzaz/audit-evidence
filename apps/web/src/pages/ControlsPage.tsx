@@ -20,7 +20,7 @@ import { useI18n } from '../i18n/I18nProvider';
 import { useAccess } from '../lib/useAccess';
 
 export function ControlsPage() {
-  const { t } = useI18n();
+  const { t, formatNumber } = useI18n();
   const access = useAccess();
   const canManage = access.can('control.manage');
   const client = useQueryClient();
@@ -72,7 +72,7 @@ export function ControlsPage() {
   }
 
   return (
-    <div>
+    <div className="register-workspace">
       <PageHeader
         title={t('controls')}
         scope={t('controlsScope')}
@@ -141,6 +141,14 @@ export function ControlsPage() {
           </select>
         </FilterField>
       </FilterBar>
+      {query.data ? (
+        <div className="register-strip">
+          <div>
+            <span>{t('recordsOnFile')}</span>
+            <strong>{formatNumber(query.data.total)}</strong>
+          </div>
+        </div>
+      ) : null}
       {query.isLoading ? <LoadingBlock label={t('loadingControls')} /> : null}
       <ErrorText error={query.error} />
       {query.data?.items.length === 0 ? <Empty title={t('noControls')} /> : null}
@@ -153,8 +161,8 @@ export function ControlsPage() {
                   <Link to={`/controls/${item.id}`}>{item.code}</Link>
                 </td>
                 <td>{item.title}</td>
-                <td>{item.standard.code}</td>
-                <td className="tabular">{item._count.evidence}</td>
+                <td className="tabular">{item.standard.code}</td>
+                <td className="tabular">{formatNumber(item._count.evidence)}</td>
                 <td>
                   <Status value={item.status} />
                 </td>
